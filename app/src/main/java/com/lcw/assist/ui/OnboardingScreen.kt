@@ -1,5 +1,7 @@
 package com.lcw.assist.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,14 +9,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -25,12 +33,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.lcw.assist.R
 
 @Composable
 private fun WelcomeLayout(
     headline: String,
-    subtitle: String,
-    onSettings: (() -> Unit)? = null,
+    onSettings: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -38,26 +46,16 @@ private fun WelcomeLayout(
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
             val wide = maxWidth >= 540.dp && maxWidth > maxHeight
             val compact = maxHeight < 620.dp || LocalLargeMode.current
-            val artwork = when {
-                wide -> (maxHeight * 0.72f).coerceIn(116.dp, 360.dp)
-                compact -> (maxHeight * 0.43f).coerceIn(136.dp, 364.dp)
-                else -> 424.dp
-            }
             @Composable
             fun intro() {
                 val scale = LocalDensity.current.fontScale
-                if (wide || (maxHeight >= 560.dp && scale < 1.85f) || scale < 1.3f) {
-                    Swallows(Modifier.widthIn(max = artwork).fillMaxWidth())
-                } else Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(headline, fontSize = when {
-                    scale > 1.7f -> 25.sp
-                    LocalLargeMode.current -> 31.sp
-                    else -> 28.sp
+                    scale > 1.7f -> 22.sp
+                    else -> 26.sp
                 }, lineHeight = 1.28.em, fontWeight = FontWeight.Bold,
                     style = TextStyle(lineBreak = LineBreak.Heading), color = Ui.TextPrimary, textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { heading() }.padding(horizontal = 16.dp))
-                Text(subtitle, fontSize = 16.sp, color = Ui.TextSecondary, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp))
             }
             val body = Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 20.dp)
             if (wide) {
@@ -80,37 +78,95 @@ private fun WelcomeLayout(
 }
 
 @Composable
-fun OnboardingScreen(onDone: () -> Unit) {
-    Box(Modifier.fillMaxSize().systemBarsPadding()) {
-        WelcomeLayout("一起看屏，轻松帮忙", "家人可在屏幕上画圈") {
-            val short = LocalWindowInfo.current.containerDpSize.height < 450.dp
-            AssistCard(padding = if (short) 6.dp else 18.dp) {
-                listOf(Glyph.Shield to "共享先征得同意", Glyph.Person to "代操作另需同意",
-                    Glyph.Cross to "随时停止共享").forEachIndexed { index, (icon, label) ->
-                    if (index > 0) Spacer(Modifier.height(if (short) 2.dp else 12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (short) GlyphIcon(icon, Ui.Primary, Modifier.size(if (LocalLargeMode.current) 28.dp else 22.dp))
-                        else GlyphBadge(icon, Ui.Primary, box = 34.dp, icon = 22.dp)
-                        Text(label, fontSize = if (short) 16.sp else 17.sp, color = Ui.TextPrimary,
-                            lineHeight = if (short) 1.2.em else 1.46.em)
+fun OnboardingScreen(replay: Boolean, onDone: () -> Unit) {
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    val page = guidePages[step]
+    val back: (() -> Unit)? = when {
+        step > 0 -> ({ step-- })
+        replay -> onDone
+        else -> null
+    }
+    BackHandler(enabled = back != null) { back?.invoke() }
+
+    Column(Modifier.fillMaxSize().systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AssistBar("新手引导", onBack = back)
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).padding(horizontal = 20.dp)) {
+            key(step) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("第 ${step + 1} 步，共 ${guidePages.size} 步", color = Ui.PrimaryDark, fontSize = 15.sp)
+                    Text(page.title, color = Ui.TextPrimary, fontSize = 26.sp, lineHeight = 1.25.em,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                    if (step == 0) {
+                        val artworkWidth = if (LocalDensity.current.fontScale > 1.25f) 200.dp else 248.dp
+                        Image(painterResource(R.drawable.guide_phones), null,
+                            Modifier.align(Alignment.CenterHorizontally).widthIn(max = artworkWidth).fillMaxWidth().aspectRatio(2f))
+                    }
+                    AssistCard(padding = 16.dp) {
+                        page.steps.forEachIndexed { index, item ->
+                            if (index > 0) {
+                                Spacer(Modifier.height(10.dp))
+                                HSplit()
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                GlyphBadge(item.icon, if (item.icon == Glyph.Cross) Ui.Red else Ui.Primary, box = 34.dp, icon = 20.dp)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ui.TextPrimary)
+                                    Text(item.detail, fontSize = 16.sp, lineHeight = 1.42.em, color = Ui.TextSecondary)
+                                }
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(if (short) 8.dp else 20.dp))
-            ActionButton("开始设置", onDone, Modifier.fillMaxWidth())
-            ContextHelp("两台手机配对后，由需要帮助的一方同意共享屏幕。默认只允许家人看屏和标注。\n\n如果你另外允许本次代操作，家人还可以点击、滑动、返回或回到桌面。你随时可以收回操作权限。\n\n涉及密码或支付时，请先停止共享。", "了解更多")
+            val last = step == guidePages.lastIndex
+            val label = when {
+                !last -> "下一步"
+                replay -> "返回帮助"
+                else -> "开始设置"
+            }
+            if (!last) {
+                TextButton(onClick = onDone,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = touchSize)) {
+                    Text(if (replay) "退出引导" else "跳过引导", fontSize = 16.sp)
+                }
+            }
+            ActionButton(label, { if (last) onDone() else step++ }, Modifier.fillMaxWidth().padding(bottom = 8.dp))
         }
     }
 }
 
+private data class GuideStep(val icon: Glyph, val label: String, val detail: String)
+private data class GuidePage(val title: String, val steps: List<GuideStep>)
+
+private val guidePages = listOf(
+    GuidePage("两台手机，各选一个身份", listOf(
+        GuideStep(Glyph.Phone, "请家人帮忙", "在需要帮助的手机上选这一项。"),
+        GuideStep(Glyph.Person, "帮助家人", "在负责指路的手机上选这一项。"),
+    )),
+    GuidePage("用 6 位配对码连上家人", listOf(
+        GuideStep(Glyph.Phone, "需要帮助的手机", "打开配对页，把屏幕上的 6 位数字告诉认识的家人。"),
+        GuideStep(Glyph.AssistLink, "帮助家人的手机", "在「家人的配对码」下输入这 6 位数字，输完会自动配对。"),
+    )),
+    GuidePage("同意后，家人才能看屏", listOf(
+        GuideStep(Glyph.Bell, "家人点「开始看屏指路」", "收到请求后，先核对姓名和设备尾号。"),
+        GuideStep(Glyph.Shield, "您点「同意并共享屏幕」", "再确认手机弹出的共享提示。家人就能画圈指路。")
+    )),
+    GuidePage("随时可以结束共享", listOf(
+        GuideStep(Glyph.Phone, "代操作需要另行同意", "只有您允许本次代操作，家人才能替您点按。也可以只收回操作权限。"),
+        GuideStep(Glyph.Cross, "点红色「结束」", "打开支付页面或输入密码、验证码前，请先结束共享。首页和设置里都能打开「使用帮助」。"),
+    )),
+)
+
 @Composable
-fun RoleScreen(onPick: (String) -> Unit, onSettings: () -> Unit) {
-    WelcomeLayout("这次想怎么用？", "用配对码连接", onSettings) {
-        RoleChoice("帮助家人", "画圈指路", true) { onPick("controller") }
-        Spacer(Modifier.height(if (LocalWindowInfo.current.containerDpSize.height < 450.dp) 8.dp else 14.dp))
-        RoleChoice("请家人帮忙", "分享我的屏幕", false) { onPick("helpee") }
+fun RoleScreen(onPick: (String) -> Unit, onSettings: () -> Unit, onHelp: () -> Unit) {
+    WelcomeLayout("请问您现在是？", onSettings) {
+        RoleChoice("请家人帮忙", "请家人看屏指路", false) { onPick("helpee") }
+        Spacer(Modifier.height(16.dp))
+        RoleChoice("帮助家人", "给家人画圈指路", true) { onPick("controller") }
         Spacer(Modifier.height(10.dp))
-        ContextHelp("两台手机都安装本应用。\n\n需要帮助的一方选择“请家人帮忙”，把配对码告诉家人。家人选择“帮助家人”，输入配对码。")
+        HelpButton(onHelp)
     }
 }
 
@@ -120,21 +176,21 @@ private fun RoleChoice(title: String, subtitle: String, help: Boolean, onClick: 
     val short = LocalWindowInfo.current.containerDpSize.height < 450.dp
     val size = if (large && !short) 64.dp else 54.dp
     val icon = if (large) 38.dp else 32.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().glass().clickable(role = Role.Button, onClick = onClick)
+    BoxWithConstraints(Modifier.fillMaxWidth().panel(rim = if (help) Ui.Border else Color(0xFF85C7B7)).clickable(role = Role.Button, onClick = onClick)
         .padding(horizontal = if (short) 12.dp else 18.dp, vertical = if (short) 6.dp else 18.dp)) {
         val stack = with(LocalDensity.current) { 22.sp.toDp() } * 5 + size + 48.dp > maxWidth
         @Composable
         fun badge() {
-            val shades = if (help) listOf(Color(0xFF2999AD), Ui.PrimaryDark) else listOf(Color.White, Ui.PrimaryBg)
-            Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(shades)), contentAlignment = Alignment.Center) {
+            val color = if (help) Color(0xFF39577C) else Ui.Primary
+            Box(Modifier.size(size).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
                 if (help) ToolIcon(ToolKind.Pen, Color.White, Modifier.size(icon))
-                else GlyphIcon(Glyph.Phone, Ui.PrimaryDark, Modifier.size(icon))
+                else GlyphIcon(Glyph.Phone, Color.White, Modifier.size(icon))
             }
         }
         @Composable
         fun label(modifier: Modifier) {
             Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, fontSize = if (large && !short) 24.sp else 22.sp, fontWeight = FontWeight.Bold, color = Ui.TextPrimary,
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ui.TextPrimary,
                     lineHeight = 1.2.em)
                 Text(subtitle, fontSize = 15.sp, color = Ui.TextSecondary, lineHeight = 1.24.em)
             }

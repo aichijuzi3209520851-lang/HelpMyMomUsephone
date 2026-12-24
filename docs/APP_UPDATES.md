@@ -1,15 +1,15 @@
 # App 在线更新
 
-当前发布版本 **v2.2.0 / versionCode 17**，2026-12-17。更新文件存放在既有服务器。
+当前发布版本 **v2.5.0 / versionCode 22**，2026-12-24。更新文件存放在既有服务器。
 
-[返回首页](../README.md) · [实屏图册](design/glass/README.md) · [发布验证](#v220-发布验证) · [作品许可](../LICENSE)
+[返回首页](../README.md) · [实屏图册](../DESIGN.md) · [发布验证](#v250-发布验证) · [作品许可](../LICENSE)
 
 本页记录的已发布 APK 沿用随包授权。仓库许可变更不改变旧版 APK 和对应源码的原有权利。下一次发布前应核对[隐私政策](../PRIVACY.md)和[服务协议](../TERMS.md)的审阅、生效与实际接入状态。
 
 ## 手机使用方法
 
-1. v1.4.1 及更早版本没有更新功能，先手动覆盖安装一次 `assist-v2.2.0-release.apk`，不要卸载旧 App。
-2. 两种身份都可打开「设置 → 应用更新」。启动 App、当前没有协助时也会自动检查版本；自动检查在同一进程内最多每 6 小时一次，重新启动进程后可再次检查。
+1. v1.4.1 及更早版本没有更新功能，先手动覆盖安装一次 `assist-v2.5.0-release.apk`，不要卸载旧 App。
+2. 两种身份都可打开「设置 → 应用更新」。同意协议后，打开 App 且没有协助时会自动检查版本；自动检查在同一进程内最多每 6 小时一次，重新启动进程后可再次检查。
 3. 发现新版会显示版本和更新内容。点击「下载更新」开始下载，页面显示百分比，可以取消、重试。不会自动下载 APK，使用移动网络会产生流量。
 4. 校验通过后点击「安装更新」。Android 8 及以上首次可能要求允许本应用「安装未知应用」，返回后进入系统安装确认。不同厂商系统可能还有额外确认。
 5. 在系统界面确认更新，然后重新打开 App。安装沿用原包名和签名，保留角色、配对及设置；不会恢复旧投屏授权。
@@ -20,7 +20,8 @@
 
 ## 实现与安全边界
 
-- `AppUpdates.kt`：更新状态、HTTPS 请求、限长解析、下载取消、缓存、APK 校验和安装 Intent。
+- `App.kt` 提供同意与空闲条件，撤回同意时停止协助和更新任务。
+- `AppUpdates.kt` 在检查、下载和安装时核对同意状态，安装前复核空闲状态。更新和协助共用 `net/PinnedHttp.kt` 的证书校验与连接池。
 - `UpdateUi.kt`：设置卡片、新版提示、进度、错误重试和系统安装权限入口。
 - `MainActivity.onStart()`：空闲时触发自动检查。
 - `UpdateFileProvider`：不导出，仅临时授权系统读取 `cache/updates/`，不共享日志、偏好或其他应用文件。
@@ -38,15 +39,8 @@
 ```text
 /opt/assist/updates/
 ├── latest.json
-├── assist-v1.5.0-release.apk
-├── assist-v2.0.0-release.apk
-├── assist-v2.0.1-release.apk
-├── assist-v2.0.2-release.apk
-├── assist-v2.0.3-release.apk
-├── assist-v2.0.4-release.apk
-├── assist-v2.0.5-release.apk
-├── assist-v2.1.0-release.apk
-└── assist-v2.2.0-release.apk
+├── assist-v2.4.2-release.apk
+└── assist-v2.5.0-release.apk
 ```
 
 Nginx `location ^~ /assist/updates/` 直接读取该目录，关闭目录列表、发送 `Cache-Control: no-cache`。它优先于 `/assist` 中转反代，不需要 Python 接口、鉴权令牌或数据库迁移。目录 755、公开文件 644；禁止放置密钥、配置、数据库和测试画面。
@@ -55,12 +49,12 @@ Nginx `location ^~ /assist/updates/` 直接读取该目录，关闭目录列表�
 
 ```json
 {
-  "versionCode": 17,
-  "versionName": "2.2.0",
-  "apk": "assist-v2.2.0-release.apk",
-  "sha256": "81a17efca947075eda299e02a18632758654e6e9d245393dac0ecce965dbb6ba",
-  "size": 31333780,
-  "notes": "全新「晴湾」界面。右上角点「大字」可放大文字、图标和按钮，点「标准」切回。两台手机可分别选择。收到请求时「暂不接受」保持可见，短横屏看屏时工具移至右侧。撤销箭头已重绘，点一次撤销最后一笔。红色「结束」按钮可上下拖动，轻点立即结束。升级保留配对和视频设置，屏幕共享和代操作仍需逐次同意。",
+  "versionCode": 22,
+  "versionName": "2.5.0",
+  "apk": "assist-v2.5.0-release.apk",
+  "sha256": "27d608fc9417dcbabbe9052b61cc5034f7dd042801c422aa83ff50684e903cc5",
+  "size": 31117866,
+  "notes": "首次使用新增四页图解，带您选择身份、配对、共享和结束。首页及设置新增离线使用帮助，可查看各功能的操作步骤，也可重看引导。",
   "minSdk": 24
 }
 ```
@@ -83,10 +77,10 @@ Nginx `location ^~ /assist/updates/` 直接读取该目录，关闭目录列表�
 PowerShell 生成清单的示例（先把变量改为本次构建的版本）：
 
 ```powershell
-$apk = Get-Item ./assist-v2.2.0-release.apk
+$apk = Get-Item ./assist-v2.5.0-release.apk
 $manifest = [ordered]@{
-    versionCode = 17
-    versionName = '2.2.0'
+    versionCode = 22
+    versionName = '2.5.0'
     apk = $apk.Name
     sha256 = (Get-FileHash -LiteralPath $apk.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     size = $apk.Length
@@ -104,7 +98,7 @@ $manifest = [ordered]@{
 curl --fail --cacert /etc/nginx/ssl/assist.crt \
   https://8.130.152.212/assist/updates/latest.json
 curl --fail --cacert /etc/nginx/ssl/assist.crt \
-  https://8.130.152.212/assist/updates/assist-v2.2.0-release.apk | sha256sum
+  https://8.130.152.212/assist/updates/assist-v2.5.0-release.apk | sha256sum
 curl --fail --cacert /etc/nginx/ssl/assist.crt \
   https://8.130.152.212/assist/health
 ```
@@ -119,6 +113,51 @@ curl --fail --cacert /etc/nginx/ssl/assist.crt \
 - 大小、摘要、版本或签名不符：重新核对发布清单和实际 APK，保留失败证据，不允许跳过校验。
 - 无法安装：结束协助，允许该来源安装，确认系统存储空间与厂商安装提示；取消后可重新点击安装。
 - 如需撤销首次 Nginx 改动，恢复 `/opt/assist/backups/20261212-ota/assist.conf`，`nginx -t` 后 reload。无需恢复数据库、证书或重启中转。
+
+## v2.5.0 发布验证
+
+2026-12-24 10:09（北京时间）发布 v2.5.0（22），包名 `com.lcw.assist`，最低 API 24，目标 API 37。新增首次安装的四页图解，以及首页和设置中的离线帮助。以 v2.4.2 的正式发布源码为基础构建。
+
+- 37 项 JVM 测试通过，Release Lint 为 0 错误、3 项原有警告。Android 14 模拟器使用正式签名包通过 61 项常规回归及 2 项公网服务器测试。8 项界面组件测试依赖 Debug 专用测试 Activity，已在 Debug 包上通过。常规回归中的投屏和代操作系统授权专项在本次发布中未重跑。
+- 签名与上一版一致。公网完整下载和模拟器安装后的 APK 均与上方清单的 SHA-256 一致，大小为 31,117,866 字节。
+- v2.4.2 经应用内下载和 Android 系统确认覆盖安装，保留测试身份、配对、设备名和视频偏好。新版仍可直接进入首页和使用帮助，手动检查显示「已是最新版本」。
+- 上一版清单备份在 `/opt/assist/backups/ota-20261224-v250/latest.json`。验证后清理 v2.4.1；v2.4.2 与 v2.5.0 均返回 HTTP 200，v2.4.1 返回 404，中转健康检查通过。
+
+## v2.4.2 发布验证
+
+2026-12-24 09:35（北京时间）发布 v2.4.2（21），包名 `com.lcw.assist`，最低 API 24，目标 API 37。以 v2.4.1 的正式发布源码为基础[拆分家人设备管理和媒体协调](GUIDE.md#v242-职责拆分)。工作区的其他视频和界面改动未纳入本次构建。
+
+- 37 项 JVM 测试通过。Android 14 模拟器常规回归 67 项通过，另经系统授权完成投屏旋转和代操作。正式签名包复测 12 项通过。WebRTC 通过直连、强制中继和系统投屏测试。双真机跨网验收尚未进行。
+- 沿用原签名，签名证书 SHA-256 为 `083b376a5a1dd5d854a885910dd77a3d17d22e5207a0e045ce6740a6bec19eec`。公网完整下载和模拟器安装后的 APK 均与 v2.4.2 发布包的 SHA-256 `33c0907d5bc79a26f2485cdcb6a9c497f02a3438ef9cebde09b4da3fcdd58f05` 一致，大小为 31,108,190 字节。
+- 从 v2.4.1 的应用内更新入口下载，由 Android 系统覆盖安装。升级保留测试身份、配对、设备名和视频偏好，投屏没有恢复。新版手动检查显示「已是最新版本」。
+- 上一版清单备份在 `/opt/assist/backups/ota-20261224-v242/latest.json`。验证后清理 v2.4.0，公开目录保留 v2.4.1 和 v2.4.2。两份保留 APK 均返回 HTTP 200，v2.4.0 返回 404，中转健康检查正常。
+
+## v2.4.1 发布验证
+
+2026-12-23 发布 v2.4.1（20），包名 `com.lcw.assist`，最低 API 24，目标 API 37。以 v2.4.0 的发布源码为基础合入[会话、网络、界面和更新管理改动](GUIDE.md#architecture)。工作区另有视频、采集、工具栏等未发布改动，未随包交付。
+
+- 37 项单元测试通过。Debug 和 Release 的 Lint 均为 0 错误、3 项原有警告，涉及电池优化豁免、冗余系统版本判断和 WebRTC 依赖版本声明。
+- Android 14 模拟器常规回归 67 项通过。另经系统授权完成投屏旋转和代操作两项，正式包复测 12 项通过。详见[测试记录](GUIDE.md#v241-验证)。
+- 使用原签名。公网完整下载和模拟器安装后的 APK 均与v2.4.1 发布包的 SHA-256 `c81a53bcf33a98b0dbd4abd3a813452936fbb88496d5acfeba897c16fb2355d1` 一致，下载大小为 31,098,818 字节。v2.4.0 应用内下载，经系统确认覆盖安装，保留测试身份、配对、设备名和视频偏好，未恢复投屏。新版手动检查显示「已是最新版本」。
+- 上一版清单备份在 `/opt/assist/backups/ota-20261223-v241/latest.json`。验证后按文件名清理了 10 个旧版 APK 和对应暂存包。v2.4.0 和 v2.4.1 均返回 HTTP 200，v2.3.0 返回 404。中转健康检查正常，未重启中转。
+
+## v2.4.0 发布验证
+
+2026-12-18 发布正式版 v2.4.0（19）。首次打开须确认后才能恢复接收，WebRTC 初次确认默认仅中继。设置内可离线查看协议及撤回同意。
+
+- 32 项单测通过，Release Lint 无错误、3 项警告。Android 14 模拟器正式包 7 项测试通过，另核对了拒绝、确认和撤回后的重启行为。未做双真机联测。
+- 旧清单备份在 /opt/assist/backups/ota-20261218-v240/。公网 HTTPS 完整下载、清单、已安装 APK 摘要均相符，中转健康正常。
+- 从 v2.3.0 应用内下载，经系统确认安装后先显示隐私页，同意后测试配对、身份、设备名与兼容模式偏好保留，未恢复投屏。
+
+## v2.3.0 发布验证
+
+2026-12-18 发布正式版 v2.3.0（versionCode 18）。[界面与操作图册](../DESIGN.md)包含两种身份、配对、来电和设置的模拟器截图。
+
+- 使用原正式签名构建，包名 com.lcw.assist，minSdk 24，targetSdk 37。APK 共 31,070,912 字节，SHA-256 与上方清单一致。正式包沿用 v2.2.0 的视频、采集与批注逻辑，未纳入工作区独立开发中的相关修改。
+- 32 项 JVM 测试通过，Debug 和 Release 的 lint 均无错误。Android 14 模拟器回归共 61 项，59 项通过，2 项需要额外授权的投屏旋转及代操作测试跳过。未进行双真机联测。
+- Android 7.0 和 Android 14 模拟器分别通过 6 项正式包界面与图标检查。在 Android 14 另测 640 × 320 dp 横屏配合 1.5 倍系统字号、320 × 620 dp 窄屏配合 2 倍系统字号，来电时同意与拒绝均可见。
+- 先备份 v2.2.0 清单至 /opt/assist/backups/ota-20261218-v230/latest.json，校验 APK 后原子替换清单。公网经内置 CA 验证，清单与本地一致，完整下载返回 HTTP 200，文件长度和 SHA-256 均相符。中转健康检查正常，未重启中转。
+- Android 14 隔离模拟器使用 v2.2.0 正式包发现更新，经应用内下载、校验、系统确认后升级至 v2.3.0。安装后的 APK 摘要匹配。测试配对记录、角色、家人名称和视频偏好均保留，屏幕共享未启动。
 
 ## v2.2.0 发布验证
 

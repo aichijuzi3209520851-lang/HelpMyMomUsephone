@@ -182,7 +182,7 @@ class RtcProjectionTest {
                 AssistLink.useTransport(client, android.os.SystemClock::elapsedRealtime)
             }
             scenario = ActivityScenario.launch(MainActivity::class.java)
-            compose.waitUntil(15000) { AssistLinkService.running && AssistLink.connected.value }
+            compose.waitUntil(15000) { AssistLinkService.running && AssistLink.connected }
             val connections = ArrayBlockingQueue<WebSocket>(1)
             var turn: JSONObject? = null
             val sid = 1234567890123456789L
@@ -201,9 +201,9 @@ class RtcProjectionTest {
             }, { _, _ -> }, {})
             compose.waitUntil(15000) { AssistLink.peerOnline.value && connections.isNotEmpty() }
             connections.peek()!!.send(Proto.obj("req").put("sid",sid).put("rtc",true).toString())
-            compose.waitUntil(10000) { AssistLink.session.value == Session.REQUESTED }
-            compose.onNodeWithText("仅共享屏幕", substring = true).performClick()
-            compose.waitUntil(120000) { AssistLink.session.value == Session.LIVE }
+            compose.waitUntil(10000) { AssistLink.session == Session.REQUESTED }
+            compose.onNodeWithText("同意并共享屏幕", substring = true).performClick()
+            compose.waitUntil(120000) { AssistLink.session == Session.LIVE }
             compose.waitUntil(22000) { size.get() > 0 && meta.get() != null }
             assertTrue(meta.get().getString("grant").isEmpty())
             assertNotNull(prefs.peerKey)
@@ -232,7 +232,7 @@ class RtcProjectionTest {
                 compose.waitUntil(12000) { AssistLink.quality.value == tier && size.get() == expected }
             }
             assertFalse(leaked.get())
-            assertEquals(Session.LIVE, AssistLink.session.value)
+            assertEquals(Session.LIVE, AssistLink.session)
         } finally {
             inst.runOnMainSync { AssistLink.endSession(); AssistLinkService.stop(inst.targetContext); receiver?.close() }
             scenario?.close()

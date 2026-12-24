@@ -42,7 +42,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -74,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lcw.assist.session.AssistLink
 import com.lcw.assist.session.RtcEngine
 import com.lcw.assist.session.Session
@@ -144,25 +144,26 @@ private const val FADE_MS = 3000L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveScreen(onEnd: () -> Unit) {
-    val session by AssistLink.session.collectAsState()
-    val meta by AssistLink.meta.collectAsState()
-    val annotationsState = AssistLink.annotations.collectAsState()
+    val sessionState by AssistLink.sessionState.collectAsStateWithLifecycle()
+    val session = sessionState.stage
+    val meta by AssistLink.meta.collectAsStateWithLifecycle()
+    val annotationsState = AssistLink.annotations.collectAsStateWithLifecycle()
     val persist by remember { derivedStateOf { annotationsState.value.persist } }
     val hasStrokes by remember { derivedStateOf { annotationsState.value.strokes.isNotEmpty() } }
-    val recovering by AssistLink.recovering.collectAsState()
-    val rtc by AssistLink.rtc.collectAsState()
-    val videoSize by AssistLink.rtcSize.collectAsState()
-    val route by AssistLink.route.collectAsState()
-    val stats by AssistLink.videoStats.collectAsState()
-    val captureInfo by AssistLink.captureInfo.collectAsState()
-    val age by AssistLink.frameAge.collectAsState()
-    val rtt by AssistLink.rtt.collectAsState()
-    val decodeMs by AssistLink.decodeMs.collectAsState()
-    val quality by AssistLink.quality.collectAsState()
-    val auto by AssistLink.qualityAuto.collectAsState()
-    val sid = AssistLink.sid
+    val recovering = sessionState.recovering
+    val rtc by AssistLink.rtc.collectAsStateWithLifecycle()
+    val videoSize by AssistLink.rtcSize.collectAsStateWithLifecycle()
+    val route by AssistLink.route.collectAsStateWithLifecycle()
+    val stats by AssistLink.videoStats.collectAsStateWithLifecycle()
+    val captureInfo by AssistLink.captureInfo.collectAsStateWithLifecycle()
+    val age by AssistLink.frameAge.collectAsStateWithLifecycle()
+    val rtt by AssistLink.rtt.collectAsStateWithLifecycle()
+    val decodeMs by AssistLink.decodeMs.collectAsStateWithLifecycle()
+    val quality by AssistLink.quality.collectAsStateWithLifecycle()
+    val auto by AssistLink.qualityAuto.collectAsStateWithLifecycle()
+    val sid = sessionState.sid
     var bitmap by remember(sid, meta?.rev) { mutableStateOf<Bitmap?>(null) }
-    val allowed by AssistLink.control.collectAsState()
+    val allowed by AssistLink.control.collectAsStateWithLifecycle()
     var operating by remember(sid, allowed) { mutableStateOf(allowed) }
     var tool by rememberSaveable(sid) { mutableStateOf(AssistLink.TOOL_PEN) }
     var color by rememberSaveable(sid) { mutableStateOf(AssistLink.COLOR_RED) }
@@ -257,7 +258,7 @@ fun LiveScreen(onEnd: () -> Unit) {
                                 var seq = 0
                                 var last = SystemClock.elapsedRealtime()
                                 fun flush(final: Boolean) {
-                                    if (revision != AssistLink.meta.value?.rev || AssistLink.recovering.value) return
+                                    if (revision != AssistLink.meta.value?.rev || AssistLink.recovering) return
                                     val pts = if (tool == AssistLink.TOOL_PEN) pending.toList() else listOf(start, lastPoint)
                                     AssistLink.sendStroke(id, seq++, tool, color, pts.flatMap { listOf(it.x, it.y) }.toFloatArray(), final)
                                     pending.clear()
@@ -341,7 +342,7 @@ fun LiveScreen(onEnd: () -> Unit) {
 private fun AnnotationLayer(visible: Boolean, modifier: Modifier = Modifier) {
     // 只看标注快照；指针移动、笔迹增长和淡出都只重组这一层，
     // 不再把视频容器和工具栏一起拖进重组。
-    val snapshot by AssistLink.annotations.collectAsState()
+    val snapshot by AssistLink.annotations.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(visible) {
         if (!visible) return@LaunchedEffect

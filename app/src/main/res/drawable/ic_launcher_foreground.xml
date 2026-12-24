@@ -1,13 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- 双燕的折面以同一对喙尖为轴。 -->
-    <path android:fillColor="#ECFCFF" android:pathData="M48,60 L52,52 L57,51 L60,42 L73,30 L65,49 L77,41 L67,56 Q73,61 85,59 L73,64 L84,69 L63,65 L54,58 Z" />
-    <path android:fillColor="#BFEEFA" android:pathData="M48,60 L52,52 L59,55 L54,58 Z M59,55 L73,30 L65,49 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M52,52 L57,51 L60,42 L73,30 L59,55 Z M59,55 L67,56 Q73,61 85,59 L73,64 Z" />
-    <path android:fillColor="#96DCEA" android:pathData="M65,49 L77,41 L59,55 Z M54,58 L59,55 L73,64 L63,65 Z" />
-    <path android:fillColor="#D8FFF9" android:pathData="M46,60 L42,55 L38,55 L34,50 L24,45 L33,58 L26,55 L32,62 L23,67 L34,65 L26,72 L40,66 L43,60 Z" />
-    <path android:fillColor="#8FE1DD" android:pathData="M24,45 L33,58 L39,61 Z M32,62 L39,61 L26,72 L34,65 Z M39,61 L42,55 L46,60 L43,60 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M24,45 L34,50 L38,55 L42,55 L39,61 Z" />
+    android:viewportWidth="2256" android:viewportHeight="2256">
+    <group android:translateX="104" android:translateY="104">
+        <path android:fillColor="#FFFFFF" android:pathData="M586,971 L916,640 1226,950 1170,1006 968,804 693,1079 Z M1052,720 L1132,640 1462,971 1024,1407 970,1353 1179,1144 1151,1116 942,1325 887,1270 1097,1061 1069,1034 861,1242 806,1187 1014,979 987,951 777,1159 723,1104 969,859 1170,1060 1281,950 Z" />
+    </group>
 </vector>

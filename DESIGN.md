@@ -1,4 +1,38 @@
-# 晴湾 · 远程协助 v2.2.0
+# 远程协助 v2.3.0 · 界面与操作
+
+[双机使用指南](docs/使用指南.txt) · [发布验证](docs/APP_UPDATES.md) · [真机验收表](docs/REAL_DEVICE_ACCEPTANCE.md)
+
+本页实屏取自 v2.3.0。当前 [v2.5.0](docs/APP_UPDATES.md#v250-发布验证) 的协助请求在 60 秒后失效。若已过期，请家人重新发起。
+
+App 的「使用帮助」包含完整操作步骤，点「重看新手引导」可查看四页上手图解。
+
+## 第一次连接
+
+| 欢迎 | 谁需要帮忙 | 帮助方输入配对码 |
+| :---: | :---: | :---: |
+| ![欢迎](docs/design/v230/welcome-large.png) | ![选身份](docs/design/v230/roles-large.png) | ![配对](docs/design/v230/claim-large.png) |
+
+请家人帮忙的一方[出示六位码](docs/design/v230/pair.png)，帮助方可以输入或粘贴。输满后自动配对，失败后可修改或重试。配对码只告诉信任的家人。
+
+## 日常协助
+
+| 帮助方 | 等家人联系 | 核对并决定是否共享 |
+| :---: | :---: | :---: |
+| ![帮助方](docs/design/v230/home-large.png) | ![接收方](docs/design/v230/receiver-large.png) | ![收到请求](docs/design/v230/incoming-large.png) |
+
+- 首页的文字头像和在线圆点标识当前家人。只有对方已完成准备时，才能点「开始看屏指路」。
+- 接收方平时可以开关「允许家人发起协助」。来电时先核对姓名、设备尾号和权限范围，再同意或拒绝。点「需要远程代操作？」可查看额外授权说明，取消后仍可选择只看屏。
+- 竖屏把同意与拒绝上下排列，[短横屏](docs/design/v230/landscape.png)并排显示。说明可以滚动，两个决定按钮保持可见。[窄屏双倍字号](docs/design/v230/narrow.png)仍显示请求人和设备尾号。
+- 顶部「标准 / 大字」高亮当前选择。大字与系统字号叠加，系统字号超过两倍时保留系统选择。主要页面触控高度至少 56 dp，大字模式至少 64 dp。短屏来电时，字号选择随说明滚动。
+- [设置](docs/design/v230/settings.png)可更改本机名称、查看应用更新。服务器测试、视频通道及直连选项在「高级设置」内。
+
+## 视觉资源
+
+浅灰白背景、白色列表和青绿色主按钮共用 [主题](app/src/main/java/com/lcw/assist/ui/Theme.kt)。绿色表示已经就绪，琥珀色用于提醒和倒计时。欢迎页使用[双手机矢量插图](app/src/main/res/drawable/guide_phones.xml)。[桌面图标](docs/design/v230/ic_launcher.png)采用橙底白色握手标记，另有适配旧系统及通知栏的资源。图册为 Android 14 模拟器截图，姓名、配对码和来电均为测试数据。
+
+<details>
+<summary>历史版本 · 晴湾 v2.2.0</summary>
+
 
 [11 组实屏对照](docs/design/glass/README.md) · [本地交互版](docs/design/glass/index.html) · [双机使用指南](docs/使用指南.txt) · [真机验收表](docs/REAL_DEVICE_ACCEPTANCE.md)
 
@@ -10,7 +44,7 @@
 |:--:|:--:|:--:|
 | ![欢迎页](docs/design/glass/welcome.webp) | ![选择身份](docs/design/glass/roles.webp) | ![核对来电](docs/design/glass/incoming-large.webp) |
 
-两幅原创图像分别生成。背景 [水光](app/src/main/res/drawable-nodpi/glass_tide.webp) 以右侧弧线和下方折射留出阅读空间。[双燕](app/src/main/res/drawable-nodpi/glass_birds.webp) 只在足够宽松的区域显示。两张 WebP 合计 189,204 字节，应用图标用独立的[矢量折燕](app/src/main/res/drawable/ic_launcher_foreground.xml)绘制。旧节庆素材保留在文档目录。
+两幅原创图像分别生成。背景 水光 以右侧弧线和下方折射留出阅读空间。双燕 只在足够宽松的区域显示。两张 WebP 合计 189,204 字节，应用图标用独立的矢量折燕绘制。旧节庆素材保留在文档目录。
 
 <details>
 <summary>图像生成记录</summary>
@@ -83,3 +117,5 @@
 - 测试时交替使用 320、360、约 411 和 800 dp 宽度，以及 640 × 320 dp 横屏。按系统字号 1、1.5、2 倍检查模式切换、输入、键盘、拒绝、结束和工具弹层。工具栏组件还覆盖 320、360、600 dp 的 18 组宽度、字号和模式组合。
 - `AssistanceFlowTest` 使用隔离家人和模拟会话检查逐页交互。`UiComponentsTest` 检查控件语义、尺寸和窄屏分行。API 26 及以上还取样检查 24 dp 和 30 dp 撤销图标的两翼、横线和回弯末端。`UpdateFlowTest` 检查下载、异常、重试及协助中的限制。模拟器实屏采用虚构家人，工具页底图为测试帧。
 - 发布测试记录见[应用内更新](docs/APP_UPDATES.md)。实机的强光、厂商权限界面、TalkBack 连续操作和家人独立使用体验需按[双机验收表](docs/REAL_DEVICE_ACCEPTANCE.md)单独记录。
+
+</details>

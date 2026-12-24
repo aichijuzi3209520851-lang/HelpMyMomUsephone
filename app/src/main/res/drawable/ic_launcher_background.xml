@@ -1,22 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- 晴湾，左上角透光。 -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="32"
-                android:centerY="26"
-                android:gradientRadius="110"
-                android:type="radial">
-                <item android:color="#FF59CADA" android:offset="0.0" />
-                <item android:color="#FF087B99" android:offset="0.55" />
-                <item android:color="#FF06435F" android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-</vector>
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:type="radial" android:centerX="42%" android:centerY="33%"
+        android:gradientRadius="65%" android:startColor="#FA8054" android:endColor="#C83E1A" />
+</shape>

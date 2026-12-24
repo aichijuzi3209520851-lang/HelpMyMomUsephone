@@ -16,8 +16,8 @@ android {
         applicationId = "com.lcw.assist"
         minSdk = 24
         targetSdk = 37
-        versionCode = 17
-        versionName = "2.2.0"
+        versionCode = 22
+        versionName = "2.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.okhttp)
     implementation("io.github.webrtc-sdk:android:144.7559.15")
     implementation(libs.kotlinx.coroutines.android)

@@ -2,6 +2,7 @@ package com.lcw.assist
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -61,7 +62,10 @@ class AssistanceFlowTest {
     @Before fun prepare() {
         main {
             AssistLink.setup(context); AssistLink.endSession(); AssistLinkService.stop(context)
+            AssistLink.prefs.agreed = true
             AssistLink.prefs.clearAll(); AssistLink.prefs.host = "127.0.0.1"
+            // FakeRelay 模拟不携带通道协商字段的旧端。
+            AssistLink.prefs.relayOnly = false
             transport = FakeRelay()
             AssistLink.useTransport(transport) { now }
         }
@@ -85,11 +89,67 @@ class AssistanceFlowTest {
     }
     private fun request(): Long {
         main { AssistLink.request() }
-        compose.waitUntil(6000) { AssistLink.session.value == Session.REQUESTED }
+        compose.waitUntil(6000) { AssistLink.session == Session.REQUESTED }
         return AssistLink.sid
     }
     private fun receive(t: String, id: Long = AssistLink.sid, reason: String? = null) {
         main { transport.receive(JSONObject().put("t",t).put("sid",id).apply { if (reason != null) put("reason",reason) }) }
+    }
+
+    @Test fun firstRunGuideCompletesAndSurvivesRecreation() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        val next = compose.onNodeWithText("下一步")
+        compose.onNodeWithText("两台手机，各选一个身份").performScrollTo().assertIsDisplayed()
+        next.performClick()
+        scenario?.recreate()
+        compose.onNodeWithText("用 6 位配对码连上家人").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("两台手机，各选一个身份").performScrollTo().assertIsDisplayed()
+        repeat(3) { next.performClick() }
+        compose.onNodeWithText("随时可以结束共享").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("开始设置").performClick()
+        scenario?.recreate()
+        compose.onNodeWithText("请问您现在是？").assertIsDisplayed()
+        main { assertTrue(AssistLink.prefs.onboarded) }
+    }
+
+    @Test fun skippedGuideCanBeReplayedFromOfflineHelpWithoutResettingSetup() {
+        main { AssistLink.prefs.setLargeMode(true) }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.onNodeWithText("跳过引导").performClick()
+        compose.onNodeWithText("使用帮助").performScrollTo().performClick()
+        compose.onNodeWithText("检查和安装更新").performScrollTo().performClick()
+        compose.onNodeWithText("1. 找到更新入口").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("检查和安装更新").assertIsDisplayed()
+        compose.onNodeWithText("重看新手引导").performScrollTo().performClick()
+        compose.onNodeWithText("退出引导").performClick()
+        compose.onNodeWithText("重看新手引导").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        scenario?.recreate()
+        compose.onNodeWithText("使用帮助").performScrollTo().assertIsDisplayed()
+        main { assertTrue(AssistLink.prefs.onboarded) }
+    }
+
+    @Test fun incomingRequestTakesPriorityOverHelpReplay() {
+        launchPaired("helpee")
+        compose.waitUntil(6000) { AssistLinkService.running }
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithText("使用帮助").performScrollTo().performClick()
+        compose.onNodeWithText("重看新手引导").performClick()
+        receive("req", 54)
+        compose.onNodeWithText("暂不接受").assertIsDisplayed().performClick()
+        compose.onNodeWithText("使用帮助").performScrollTo().assertIsDisplayed()
+        main { assertTrue(AssistLink.prefs.onboarded); assertEquals("peer", AssistLink.prefs.peerId) }
+    }
+
+    @Test fun helperCanOpenSettingsHelpWhileWaiting() {
+        launchPaired()
+        val sid = request()
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithText("使用帮助").performScrollTo().performClick()
+        compose.onNodeWithText("重看新手引导").assertIsDisplayed()
+        main { assertEquals(Session.REQUESTED, AssistLink.session); assertEquals(sid, AssistLink.sid) }
     }
 
     @Test fun secondHelperCanCallAndBusySessionRejectsOthers() {
@@ -105,7 +165,7 @@ class AssistanceFlowTest {
             assertTrue(transport.sent.any { it.optString("t") == "perms" })
             first(JSONObject().put("t","req").put("sid",71))
             assertEquals("peer", p.peerId)
-            assertEquals(Session.REQUESTED, AssistLink.session.value)
+            assertEquals(Session.REQUESTED, AssistLink.session)
             transport.routes.getValue("second")(JSONObject().put("t","req").put("sid",72))
             assertEquals(71L, AssistLink.sid)
             assertEquals("decline", transport.sent.last().getString("t"))
@@ -158,12 +218,13 @@ class AssistanceFlowTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         captureUi("welcome")
         compose.onNodeWithText("大字").assertHasClickAction().performClick()
-        compose.onNodeWithText("标准").assertHeightIsAtLeast(56.dp)
+        compose.onNodeWithText("大字").assertIsSelected().assertHeightIsAtLeast(64.dp)
         assertTrue(Prefs(context).largeMode.value)
         captureUi("welcome-large")
         scenario!!.recreate()
-        compose.onNodeWithText("标准").assertIsDisplayed()
-        compose.onNodeWithText("开始设置").performScrollTo().assertHeightIsAtLeast(68.dp).performClick()
+        compose.onNodeWithText("大字").assertIsSelected().assertIsDisplayed()
+        repeat(3) { compose.onNodeWithText("下一步").assertHeightIsAtLeast(68.dp).performClick() }
+        compose.onNodeWithText("开始设置").assertHeightIsAtLeast(68.dp).performClick()
         compose.onNodeWithContentDescription("设置").assertWidthIsAtLeast(56.dp)
         captureUi("roles-large")
         compose.onNodeWithText("帮助家人").performScrollTo().performClick()
@@ -182,15 +243,18 @@ class AssistanceFlowTest {
         compose.onNodeWithText("大字").performClick()
         compose.onNodeWithText("妈妈的手机").assertExists()
         captureUi("home-large")
-        compose.onNodeWithText("开始帮助").performScrollTo().assertHeightIsAtLeast(68.dp).performClick()
-        compose.waitUntil(6000) { AssistLink.session.value == Session.REQUESTED }
+        compose.onNodeWithText("开始看屏指路").performScrollTo().assertHeightIsAtLeast(68.dp).performClick()
+        compose.waitUntil(6000) { AssistLink.session == Session.REQUESTED }
         compose.onNodeWithText("取消请求").performScrollTo().assertIsDisplayed()
         captureUi("wait-large")
         compose.onNodeWithText("标准").performClick()
-        main { assertEquals(Session.REQUESTED, AssistLink.session.value) }
+        main { assertEquals(Session.REQUESTED, AssistLink.session) }
         compose.onNodeWithText("取消请求").performScrollTo().performClick()
         compose.onNodeWithContentDescription("设置").performClick()
         compose.onNodeWithText("标准模式").assertIsSelected()
+        compose.onNodeWithText("Android SDK built for", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("sdk_gphone", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("视频通道").assertDoesNotExist()
         captureUi("settings")
         compose.onNodeWithText("大字模式").performScrollTo().performClick()
         compose.onNodeWithText("大字模式").assertIsSelected()
@@ -213,40 +277,71 @@ class AssistanceFlowTest {
         launchPaired("helpee", "小雨", "demo2316")
         compose.waitUntil(6000) { AssistLinkService.running }
         compose.waitUntil(6000) { compose.onAllNodesWithText("重新启动接收").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("防止中途断线").assertHasClickAction()
+        compose.onNodeWithText("远程代操作（选开）").assertHasClickAction()
         captureUi("receiver-large")
-        compose.onNodeWithText("接收协助").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("允许家人发起协助").performScrollTo().assertHasClickAction()
         receive("req", 775)
-        compose.onNodeWithText("仅共享屏幕", substring = true).assertHasClickAction()
-        compose.onNodeWithText("看屏与标注", substring = true).assertExists()
+        compose.onNodeWithText("同意并共享屏幕", substring = true).assertHasClickAction()
+        compose.onNodeWithText("不能替您点按", substring = true).assertExists()
+        compose.onNodeWithText("允许家人发起协助").assertDoesNotExist()
+        compose.onNodeWithText("需要远程代操作？").assertHasClickAction()
         compose.onNodeWithText("2316", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("小雨 想帮助您").assertIsDisplayed()
+        compose.onNodeWithText("同意并共享屏幕").assertIsDisplayed()
         captureUi("incoming-large")
+        val link = compose.onNodeWithText("需要远程代操作？")
+        if (!link.isDisplayed()) link.performScrollTo()
+        link.assertIsDisplayed().performClick()
+        compose.onNodeWithText("取消").performClick()
+        main { assertEquals(Session.REQUESTED, AssistLink.session) }
         compose.onNodeWithText("暂不接受").assertIsDisplayed().assertHeightIsAtLeast(68.dp).performClick()
         main {
-            assertEquals(Session.IDLE, AssistLink.session.value)
+            assertEquals(Session.IDLE, AssistLink.session)
             assertFalse(AssistLink.control.value)
             assertTrue(transport.sent.none { it.optString("t") == "accept" })
         }
     }
 
+    @Test fun helpeeCanShowCodeWithoutExposingDeviceModel() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.onNodeWithText("跳过引导").performClick()
+        compose.onNodeWithText("请家人帮忙").performScrollTo().performClick()
+        compose.waitUntil(4000) {
+            compose.onAllNodesWithContentDescription("配对码 123456").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("配对码 123456").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("本机名称", substring = true).assertDoesNotExist()
+        captureUi("pair")
+        compose.onNodeWithText("复制配对码").performScrollTo().assertIsEnabled()
+    }
+
     @Test fun guideAndPairInputAreAccessible() {
         scenario = ActivityScenario.launch(MainActivity::class.java)
-        compose.onNodeWithText("开始设置").performScrollTo().performClick()
+        repeat(3) { compose.onNodeWithText("下一步").performClick() }
+        compose.onNodeWithText("开始设置").performClick()
         compose.onNodeWithText("帮助家人").performScrollTo().assertIsDisplayed()
         captureUi("compact-after-role")
         compose.onNodeWithText("帮助家人").performClick()
+        compose.onNodeWithText("配对").assertDoesNotExist()
+        compose.onNodeWithText("sdk_gphone", substring = true).assertDoesNotExist()
         captureUi("claim")
         compose.onNode(androidx.compose.ui.test.hasContentDescription("配对码输入框")).performTextInput("123456")
         compose.waitUntil(3000) { transport.claims == 1 }
+        compose.waitUntil(3000) { compose.onAllNodesWithText("重新配对").fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("重新配对").performScrollTo().assertIsDisplayed().performClick()
+        compose.waitUntil(3000) { transport.claims == 2 }
     }
     @Test fun requestSurvivesBackgroundAndOldNotificationCannotEndIt() {
         launchPaired(); val id = request()
         scenario!!.moveToState(Lifecycle.State.CREATED)
         main {
-            assertTrue(AssistLinkService.running); assertEquals(Session.REQUESTED,AssistLink.session.value)
+            assertTrue(AssistLinkService.running); assertEquals(Session.REQUESTED,AssistLink.session)
             ActionReceiver().onReceive(context,Intent().setAction(AssistLinkService.ACT_END).putExtra("sid",id+1))
-            assertEquals(Session.REQUESTED,AssistLink.session.value)
+            assertEquals(Session.REQUESTED,AssistLink.session)
             ActionReceiver().onReceive(context,Intent().setAction(AssistLinkService.ACT_END).putExtra("sid",id))
-            assertEquals(Session.IDLE,AssistLink.session.value)
+            assertEquals(Session.IDLE,AssistLink.session)
         }
     }
     @Test fun updateSettingsRemainVisibleAfterActivityRecreation() {
@@ -257,22 +352,23 @@ class AssistanceFlowTest {
     }
     @Test fun helperPrimaryActionStartsRequestAndShowsCancelableWaiting() {
         launchPaired()
-        compose.onNodeWithText("开始帮助").assertIsDisplayed().performClick()
-        compose.waitUntil(6000) { AssistLink.session.value == Session.REQUESTED }
+        compose.onNodeWithText("开始看屏指路").assertIsDisplayed().performClick()
+        compose.waitUntil(6000) { AssistLink.session == Session.REQUESTED }
         compose.onNodeWithText("等待对方同意").assertIsDisplayed()
         compose.onNodeWithText("取消请求").assertIsDisplayed().performClick()
-        main { assertEquals(Session.IDLE, AssistLink.session.value); assertFalse(AssistLinkService.running) }
+        main { assertEquals(Session.IDLE, AssistLink.session) }
+        compose.waitUntil(3000) { !AssistLinkService.running }
     }
     @Test fun consentTimeoutNotifiesPeerAndRejectsLateGrant() {
         launchPaired(); val id = request(); receive("accept",id)
         main { assertTrue(AssistLink.canUseConsent(id)); now += 90_000; AssistLink.pollDeadlines()
-            assertEquals(Session.IDLE,AssistLink.session.value); assertFalse(AssistLink.canUseConsent(id))
+            assertEquals(Session.IDLE,AssistLink.session); assertFalse(AssistLink.canUseConsent(id))
             assertTrue(transport.sent.any { it.optString("t") == "end" && it.optString("reason") == "consent_timeout" }) }
     }
     @Test fun peerEndWorksForHelperAndIsIdempotent() {
         launchPaired(); val id = request(); receive("end",id)
         val count = transport.sent.size; receive("end",id)
-        main { assertEquals(Session.IDLE,AssistLink.session.value); assertEquals(count,transport.sent.size) }
+        main { assertEquals(Session.IDLE,AssistLink.session); assertEquals(count,transport.sent.size) }
     }
     @Test fun requestDeadlineAndDeclineAreDistinct() {
         launchPaired(); val id = request(); receive("decline",id,"declined")
@@ -281,11 +377,13 @@ class AssistanceFlowTest {
     }
 
     @Test fun defaultRequestSelectsEncryptedVideo() {
+        main { AssistLink.prefs.clearAll() }
         launchPaired()
         request()
         main {
             val req = transport.sent.first { it.optString("t") == "req" }
             assertTrue(req.getBoolean("rtc"))
+            assertTrue(req.getBoolean("relayOnly"))
             assertFalse(req.optBoolean("legacy"))
         }
     }
@@ -303,7 +401,7 @@ class AssistanceFlowTest {
     }
     @Test fun deviceNameIsSyncedThroughStateSync() {
         launchPaired()
-        compose.waitUntil(6000) { AssistLink.connected.value }
+        compose.waitUntil(6000) { AssistLink.connected }
         main { assertEquals("妈妈的 手机", AssistLink.setDeviceName("  妈妈的   手机 ")) }
         main { assertTrue(transport.sent.any { it.optString("t") == "state_sync" && it.optString("name") == "妈妈的 手机" }) }
         main { transport.receive(JSONObject().put("t", "state_sync").put("sid", 0)
@@ -325,21 +423,69 @@ class AssistanceFlowTest {
         launchPaired("helpee")
         compose.waitUntil(6000) { AssistLinkService.running }
         receive("req",17); receive("req",18)
-        main { assertEquals(17L,AssistLink.sid); assertEquals(Session.REQUESTED,AssistLink.session.value)
+        main { assertEquals(17L,AssistLink.sid); assertEquals(Session.REQUESTED,AssistLink.session)
             assertTrue(transport.sent.any { it.optLong("sid") == 18L && it.optString("reason") == "busy" }) }
         receive("end",17)
-        main { assertEquals(Session.IDLE,AssistLink.session.value); assertTrue(AssistLinkService.running) }
+        main { assertEquals(Session.IDLE,AssistLink.session); assertTrue(AssistLinkService.running) }
     }
     @Test fun duplicateRequestDoesNotExtendHelpeeDeadline() {
         launchPaired("helpee"); compose.waitUntil(6000) { AssistLinkService.running }
         receive("req",17); main { now += 59_000 }; receive("req",17)
         main { now += 1000; AssistLink.pollDeadlines(); assertEquals("request_timeout",AssistLink.endedReason.value) }
         receive("req",17)
-        main { assertEquals(Session.IDLE,AssistLink.session.value) }
+        main { assertEquals(Session.IDLE,AssistLink.session) }
     }
     @Test fun expiredRequestRejectsAcceptBeforeNextTimerPoll() {
         launchPaired(); request(); main { now += 60_000 }; receive("accept")
-        main { assertEquals(Session.IDLE,AssistLink.session.value); assertEquals("request_timeout",AssistLink.endedReason.value) }
+        main { assertEquals(Session.IDLE,AssistLink.session); assertEquals("request_timeout",AssistLink.endedReason.value) }
+    }
+    @Test fun staleDeclineDoesNotRejectTheNextRequest() {
+        launchPaired("helpee")
+        compose.waitUntil(6000) { AssistLinkService.running }
+        receive("req", 73); receive("end", 73); receive("req", 74)
+        main {
+            AssistLink.decline(73)
+            assertEquals(74L, AssistLink.sessionState.value.sid)
+            assertEquals(Session.REQUESTED, AssistLink.session)
+            assertEquals(74L, AssistLink.sessionState.value.timing?.sid)
+        }
+    }
+
+    @Test fun withdrawalStopsActiveWorkWithoutLosingTheFamily() {
+        launchPaired()
+        val id = request()
+        main {
+            val saved = AssistLink.prefs.family()
+            App.app.withdrawConsent()
+            assertFalse(AssistLink.prefs.agreed)
+            assertTrue(AssistLink.prefs.relayOnly)
+            assertFalse(AssistLink.connected)
+            assertEquals(Session.IDLE, AssistLink.session)
+            assertEquals(saved, AssistLink.prefs.family())
+            assertFalse(AssistLink.canUseConsent(id))
+            val connections = transport.controlConnections
+            AssistLink.reconnect()
+            AssistLink.pair({ _, _ -> fail() }, { fail() }, { fail() })
+            AssistLink.claim("123456", { fail() }, { fail() })
+            assertEquals(connections, transport.controlConnections)
+            assertEquals(0, transport.claims)
+            assertEquals(com.lcw.assist.update.UpdateState.Idle, App.app.updates.state.value)
+        }
+        compose.waitUntil(3000) { !AssistLinkService.running }
+    }
+
+    @Test fun helpeeCannotAcceptAfterDeadlineBetweenTicks() {
+        launchPaired("helpee")
+        compose.waitUntil(6000) { AssistLinkService.running }
+        receive("req", 71)
+        main {
+            now += 60_000
+            AssistLink.accept()
+            assertEquals(Session.IDLE, AssistLink.session)
+            assertEquals("request_timeout", AssistLink.endedReason.value)
+            assertFalse(AssistLink.canUseConsent(71))
+            assertFalse(transport.sent.any { it.optString("t") == "accept" })
+        }
     }
     @Test fun serverIdentityRepairsLocalRoleAndLegacyReceiveDefaultsOn() {
         launchPaired()
@@ -361,31 +507,31 @@ class AssistanceFlowTest {
             fun frame(no: Int) = ByteArray(16).apply { this[3] = no.toByte(); this[12] = 0xFF.toByte(); this[13] = 0xD8.toByte() }
             transport.videoBytes(frame(9)); assertNull(AssistLink.frames.value)
             transport.videoBytes(frame(10)); assertNotNull(AssistLink.frames.value)
-            transport.videoFail("broken"); assertTrue(AssistLink.recovering.value)
+            transport.videoFail("broken"); assertTrue(AssistLink.recovering)
             now += 29_000; transport.videoFail("again"); now += 1000; AssistLink.pollDeadlines()
             assertEquals("recovery_timeout",AssistLink.endedReason.value)
         }
     }
     @Test fun recoveryDeadlineAndOfflineLocalEnd() {
         launchPaired(); request(); receive("accept")
-        main { transport.fail("offline"); assertTrue(AssistLink.recovering.value); now += 30_000; AssistLink.pollDeadlines()
-            assertEquals("recovery_timeout",AssistLink.endedReason.value); assertEquals(Session.IDLE,AssistLink.session.value) }
+        main { transport.fail("offline"); assertTrue(AssistLink.recovering); now += 30_000; AssistLink.pollDeadlines()
+            assertEquals("recovery_timeout",AssistLink.endedReason.value); assertEquals(Session.IDLE,AssistLink.session) }
     }
     @Test fun successfulResetClearsRuntimeAndStoredIdentity() {
         launchPaired(); var done = false
         main { transport.unpairFails = false; AssistLink.reset { done = true } }
         compose.waitUntil(3000) { done }
-        main { assertFalse(AssistLink.prefs.paired); assertFalse(AssistLink.paired.value); assertNull(AssistLink.prefs.role); assertFalse(AssistLink.prefs.onboarded); assertEquals(Session.IDLE,AssistLink.session.value) }
+        main { assertFalse(AssistLink.prefs.paired); assertFalse(AssistLink.paired.value); assertNull(AssistLink.prefs.role); assertFalse(AssistLink.prefs.onboarded); assertEquals(Session.IDLE,AssistLink.session) }
     }
     @Test fun repeatedStartAndEndDoesNotAccumulateServices() {
         launchPaired()
-        repeat(10) { val id = request(); main { AssistLink.endSession(); assertEquals(Session.IDLE,AssistLink.session.value); assertFalse(AssistLink.canUseConsent(id)) }
+        repeat(10) { val id = request(); main { AssistLink.endSession(); assertEquals(Session.IDLE,AssistLink.session); assertFalse(AssistLink.canUseConsent(id)) }
             compose.waitUntil(3000) { !AssistLinkService.running } }
     }
     @Test fun immediateNewRequestWaitsUntilPreviousServiceStops() {
         launchPaired(); val old = request()
         main { AssistLink.endSession(); AssistLink.request() }
-        compose.waitUntil(6000) { AssistLink.session.value == Session.REQUESTED }
+        compose.waitUntil(6000) { AssistLink.session == Session.REQUESTED }
         main { assertNotEquals(old,AssistLink.sid); assertTrue(AssistLinkService.running) }
     }
     @Test fun largeModeKeepsNavigationAndEndConfirmationReachable() {
@@ -406,10 +552,10 @@ class AssistanceFlowTest {
         compose.onNodeWithText("取消").assertIsDisplayed()
         captureUi("end-large")
         compose.onNodeWithText("取消").performClick()
-        main { assertEquals(Session.LIVE, AssistLink.session.value) }
+        main { assertEquals(Session.LIVE, AssistLink.session) }
         compose.onNodeWithContentDescription("结束协助").performClick()
         compose.onNodeWithText("结束协助").assertIsDisplayed().performClick()
-        main { assertEquals(Session.IDLE, AssistLink.session.value) }
+        main { assertEquals(Session.IDLE, AssistLink.session) }
     }
 
     @Test fun liveSheetBlocksInkAndBackKeepsAssistance() {
@@ -459,11 +605,11 @@ class AssistanceFlowTest {
         instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         compose.waitUntil(4000) { runCatching { compose.onNodeWithContentDescription("全屏查看").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithContentDescription("全屏查看").assertIsDisplayed()
-        main { assertEquals(Session.LIVE,AssistLink.session.value) }
+        main { assertEquals(Session.LIVE,AssistLink.session) }
         instrumentation.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         compose.waitUntil(4000) { runCatching { compose.onNodeWithText("返回看屏").assertIsDisplayed() }.isSuccess }
         compose.onNodeWithText("返回看屏").assertIsDisplayed()
-        main { assertEquals(Session.LIVE,AssistLink.session.value); assertTrue(AssistLinkService.running) }
+        main { assertEquals(Session.LIVE,AssistLink.session); assertTrue(AssistLinkService.running) }
         captureUi("compact-controller")
     }
 
@@ -499,9 +645,12 @@ class AssistanceFlowTest {
         launchPaired("helpee")
         compose.waitUntil(120000) { AssistLinkService.running && AssistAccessibilityService.current != null && scenario?.state == Lifecycle.State.RESUMED }
         receive("req", 812)
+        val link = compose.onNodeWithText("需要远程代操作？")
+        if (!link.isDisplayed()) link.performScrollTo()
+        link.assertIsDisplayed().performClick()
         compose.waitUntil(6000) { compose.onAllNodesWithText("共享并允许本次代操作").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("共享并允许本次代操作").performScrollTo().performClick()
-        compose.waitUntil(120000) { AssistLink.session.value == Session.LIVE && transport.videoFrames > 0 }
+        compose.onNodeWithText("共享并允许本次代操作").assertIsDisplayed().performClick()
+        compose.waitUntil(120000) { AssistLink.session == Session.LIVE && transport.videoFrames > 0 }
         fun foreground(): String? {
             var pkg: String? = null
             main { pkg = AssistAccessibilityService.current?.rootInActiveWindow?.packageName?.toString() }
@@ -530,12 +679,12 @@ class AssistanceFlowTest {
         main { assertTrue(android.provider.Settings.canDrawOverlays(context)) }
         compose.waitUntil(6000) { AssistLinkService.running }
         receive("req",17)
-        compose.onNodeWithText("仅共享屏幕", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("同意并共享屏幕").assertIsDisplayed().performClick()
         // 系统授权由系统界面完成；测试从不使用 appops 或伪造授权结果。
-        compose.waitUntil(120_000) { AssistLink.session.value == Session.LIVE }
+        compose.waitUntil(120_000) { AssistLink.session == Session.LIVE }
         compose.waitUntil(10000) { transport.videoFrames > 0 }
         fun checkEndSpacing() {
-            val receive = compose.onNodeWithText("接收协助").performScrollTo().fetchSemanticsNode()
+            val receive = compose.onNodeWithText("允许家人发起协助").performScrollTo().fetchSemanticsNode()
             val inset = CaptureService.endButtonInsetPx.value
             assertTrue(inset > 0)
             assertTrue("接收开关不能被悬浮按钮遮挡", receive.boundsInWindow.right + inset < AssistLink.meta.value!!.dw)
@@ -556,7 +705,7 @@ class AssistanceFlowTest {
         for (i in 0 until 10) {
             scenario!!.onActivity { it.requestedOrientation = if (i%2 == 0) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             Thread.sleep(700)
-            main { assertEquals(Session.LIVE,AssistLink.session.value) }
+            main { assertEquals(Session.LIVE,AssistLink.session) }
         }
         compose.waitUntil(10000) { transport.videoFrames > count }
         main {
@@ -579,7 +728,7 @@ class AssistanceFlowTest {
             assertTrue(CaptureService.active)
             captureUi("share-moved")
             input("tap $x $target")
-            compose.waitUntil(6000) { AssistLink.session.value == Session.IDLE && !CaptureService.active }
+            compose.waitUntil(6000) { AssistLink.session == Session.IDLE && !CaptureService.active }
         } else main { AssistLink.endSession() }
         main {
             assertFalse(CaptureService.active)
@@ -602,6 +751,7 @@ class AssistanceFlowTest {
         main { AssistLink.prefs.onboarded = true; AssistLink.prefs.role = "controller" }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithText("高级设置").performScrollTo().performClick()
     }
 
     @Test fun unpairedServerCheckDoesNotNeedPairingOrOpenControlConnection() {
@@ -613,7 +763,7 @@ class AssistanceFlowTest {
         main {
             assertEquals(1, transport.serverChecks)
             assertEquals(0, transport.controlConnections)
-            assertFalse(AssistLink.paired.value); assertFalse(AssistLink.connected.value)
+            assertFalse(AssistLink.paired.value); assertFalse(AssistLink.connected)
         }
     }
 
@@ -627,7 +777,6 @@ class AssistanceFlowTest {
         compose.onNodeWithText("测试服务器连接").performScrollTo().performClick()
         compose.waitUntil(3000) { runCatching { compose.onNodeWithText("服务器可用，返回首页完成配对").assertExists() }.isSuccess }
         compose.onNodeWithText("服务器可用，返回首页完成配对").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("高级设置").performScrollTo().performClick()
         compose.onNodeWithText("服务器地址（IP 或域名）").performScrollTo().performTextClearance()
         compose.onNodeWithText("服务器地址（IP 或域名）").performTextInput("test.invalid")
         compose.onNodeWithText("保存地址").performScrollTo().performClick()
@@ -647,14 +796,15 @@ class AssistanceFlowTest {
             AssistLink.useTransport(RelayClient(AssistLink.prefs)) { now }
         }
         kotlinx.coroutines.runBlocking { AssistLink.checkServer() }
-        main { assertFalse(AssistLink.prefs.paired); assertFalse(AssistLink.connected.value) }
+        main { assertFalse(AssistLink.prefs.paired); assertFalse(AssistLink.connected) }
     }
 
     @Test fun helpeeCanTestServerBeforePairing() {
         main { AssistLink.prefs.onboarded = true; AssistLink.prefs.role = "helpee" }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.onNodeWithContentDescription("设置").performClick()
-        compose.onNodeWithText("测试服务器连接").assertIsDisplayed().performClick()
+        compose.onNodeWithText("高级设置").performScrollTo().performClick()
+        compose.onNodeWithText("测试服务器连接").performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(3000) { transport.serverChecks == 1 }
         main { assertFalse(AssistLink.paired.value); assertEquals(0, transport.controlConnections) }
     }
@@ -663,11 +813,12 @@ class AssistanceFlowTest {
         launchPaired(); val id = request()
         val connections = transport.controlConnections
         compose.onNodeWithContentDescription("设置").performClick()
-        compose.onNodeWithText("测试服务器连接").assertIsDisplayed().performClick()
+        compose.onNodeWithText("高级设置").performScrollTo().performClick()
+        compose.onNodeWithText("测试服务器连接").performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(3000) { runCatching { compose.onNodeWithText("服务器连接正常").assertExists() }.isSuccess }
         main {
-            assertEquals(id, AssistLink.sid); assertEquals(Session.REQUESTED, AssistLink.session.value)
-            assertTrue(AssistLink.connected.value); assertTrue(AssistLinkService.running)
+            assertEquals(id, AssistLink.sid); assertEquals(Session.REQUESTED, AssistLink.session)
+            assertTrue(AssistLink.connected); assertTrue(AssistLinkService.running)
             assertEquals(connections, transport.controlConnections)
         }
     }

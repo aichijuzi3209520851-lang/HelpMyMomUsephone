@@ -1,6 +1,5 @@
 package com.lcw.assist.net
 
-import com.lcw.assist.session.AssistLink
 import okhttp3.WebSocket
 import org.json.JSONObject
 

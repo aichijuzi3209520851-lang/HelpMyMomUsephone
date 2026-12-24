@@ -14,6 +14,11 @@ class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.getSharedPreferences("assist", Context.MODE_PRIVATE)
 
+    private val policy = context.getSharedPreferences("privacy", Context.MODE_PRIVATE)
+    var agreed: Boolean
+        get() = policy.getInt("version", 0) == 1
+        set(value) = policy.edit { putInt("version", if (value) 1 else 0) }
+
     init {
         // 内置服务器只开放 443；覆盖安装后修正旧设置中的 433 等错误端口。
         if (host == Config.DEFAULT_HOST && sp.getInt("port", Config.DEFAULT_PORT) != Config.DEFAULT_PORT) {
@@ -40,7 +45,7 @@ class Prefs(context: Context) {
         set(value) { Config.cleanDeviceName(value)?.let { sp.edit { putString("device_name", it) } } }
 
     var relayOnly: Boolean
-        get() = sp.getBoolean("relay_only", false)
+        get() = sp.getBoolean("relay_only", true)
         set(value) = sp.edit { putBoolean("relay_only", value) }
 
     /** 未手动选择通道时使用加密视频流，保留已保存的兼容模式。 */

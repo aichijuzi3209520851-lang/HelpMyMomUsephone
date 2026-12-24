@@ -56,42 +56,43 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.lcw.assist.session.AssistLink
 
-/** 晴湾。标注用色与界面分开，保证两端画笔一致。 */
+/** 标注用色与界面分开，保证两端画笔一致。 */
 object Ui {
-    val Primary = Color(0xFF086883)
-    val PrimaryDark = Color(0xFF045571)
-    val PrimaryBg = Color(0xFFD8EFF7)
-    val Secondary = Color(0xFF22627C)
+    val Primary = Color(0xFF0E6F64)
+    val PrimaryDark = Color(0xFF095B53)
+    val PrimaryBg = Color(0xFFE9F7F1)
+    val Secondary = Color(0xFF0E6F64)
     val InkRed = Color(0xFFE53935)
     val InkYellow = Color(0xFFFFC400)
 
-    val Green = Color(0xFF067153)
-    val GreenBg = Color(0xFFE1F6EF)
-    val GreenText = Color(0xFF045D45)
-    val Amber = Color(0xFF81430E)
-    val AmberBg = Color(0xFFFFF1DD)
+    val Green = Color(0xFF0E6F64)
+    val GreenBg = Color(0xFFE9F7F1)
+    val GreenText = Color(0xFF0E6F64)
+    val Amber = Color(0xFFB45309)
+    val AmberBg = Color(0xFFFEF3C7)
     val Red = Color(0xFFB32636)
     val RedBg = Color(0xFFFFE9E9)
 
-    val Bg = Color(0xFFEDF7FC)
-    val Card = Color(0xFFFAFDFF)
-    val Border = Color(0x33264F69)
-    val TextPrimary = Color(0xFF102F44)
-    val TextSecondary = Color(0xFF365368)
-    val TextTertiary = Color(0xFF466075)
+    val Bg = Color(0xFFF6F7F9)
+    val Card = Color(0xFFFFFFFF)
+    val Border = Color(0xFFE5E7EB)
+    val InputBorder = Color(0xFF94A3B8)
+    val TextPrimary = Color(0xFF111827)
+    val TextSecondary = Color(0xFF4B5563)
+    val TextTertiary = Color(0xFF4B5563)
 
     val LiveBg = Color(0xFF081727)
     val Dock = Color(0xFF122639)
     val DockChip = Color(0xFF263F55)
 
-    val CardShape = RoundedCornerShape(28.dp)
-    val ChipShape = RoundedCornerShape(18.dp)
+    val CardShape = RoundedCornerShape(16.dp)
+    val ChipShape = RoundedCornerShape(14.dp)
 }
 
 val LocalLargeMode = compositionLocalOf { false }
 
 val touchSize: Dp
-    @Composable get() = if (LocalLargeMode.current) 56.dp else 48.dp
+    @Composable get() = if (LocalLargeMode.current) 64.dp else 56.dp
 
 internal fun displayDensity(system: Density, large: Boolean): Density {
     // 超出 2 倍会丢失部分设备对标题的非线性缩放。用户已经选了更大字号时仍遵循系统。
@@ -114,11 +115,11 @@ fun AssistTheme(stage: Boolean = false, content: @Composable () -> Unit) {
                 background = Ui.Bg, onBackground = Ui.TextPrimary, surface = Ui.Card,
                 surfaceContainerHigh = Ui.Card, onSurface = Ui.TextPrimary,
                 surfaceVariant = Ui.PrimaryBg, onSurfaceVariant = Ui.TextSecondary,
-                outline = Ui.TextTertiary, outlineVariant = Ui.Border, surfaceTint = Ui.Primary,
+                outline = Ui.InputBorder, outlineVariant = Ui.Border, surfaceTint = Ui.Primary,
                 error = Ui.Red, onError = Color.White,
             ),
             typography = Typography(
-                bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 1.46.em),
+                bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 1.46.em),
                 bodyMedium = TextStyle(fontSize = 16.sp, lineHeight = 1.46.em),
                 bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 1.45.em),
                 labelLarge = TextStyle(fontSize = 16.sp, lineHeight = 1.35.em, fontWeight = FontWeight.Medium),
@@ -127,7 +128,6 @@ fun AssistTheme(stage: Boolean = false, content: @Composable () -> Unit) {
             ),
         ) {
             Box(Modifier.fillMaxSize().background(if (stage) Ui.LiveBg else Ui.Bg)) {
-                if (!stage) TideBackdrop()
                 content()
             }
         }

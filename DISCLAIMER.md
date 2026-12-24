@@ -2,7 +2,7 @@
 
 [返回项目首页](README.md) · [双机使用指南](docs/使用指南.txt) · [数据保存范围](docs/GUIDE.md#privacy)
 
-**原作者为爱吃橘子（LiangChengwei）。** [软件许可](LICENSE) · [隐私政策（审阅稿）](PRIVACY.md) · [服务协议与反诈骗规则（审阅稿）](TERMS.md)
+**原作者为爱吃橘子（LiangChengwei）。** [软件许可](LICENSE) · [隐私政策](PRIVACY.md) · [服务协议与反诈骗规则](TERMS.md)
 
 隐私请求、诈骗线索及侵权投诉请发送至 [3209520851@qq.com](mailto:3209520851@qq.com)。请勿提供验证码、配对码或未遮挡的个人资料。发生资金风险时，请立即联系银行并报警，不要等待邮件回复。
 

@@ -7,14 +7,9 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
-import com.lcw.assist.App
 import com.lcw.assist.BuildConfig
 import com.lcw.assist.data.Config
-import com.lcw.assist.data.Prefs
-import com.lcw.assist.net.RelayClient
-import com.lcw.assist.service.CaptureService
-import com.lcw.assist.session.AssistLink
-import com.lcw.assist.session.Session
+import com.lcw.assist.net.pinnedHttp
 import com.lcw.assist.util.AppLog
 import java.io.File
 import java.io.IOException
@@ -62,15 +57,13 @@ internal interface UpdateSource {
     fun cancel()
 }
 
-/**
- * 复用 AssistLink 已经建好的证书固定客户端。单独再 new 一个 RelayClient + Prefs + OkHttpClient
- * 会把 TLS 上下文、连接池和线程池都翻倍，而且那份构造是同步的。
- */
-internal class ServerUpdateSource(client: OkHttpClient) : UpdateSource {
+internal class ServerUpdateSource : UpdateSource {
     private val base = "https://${Config.DEFAULT_HOST}:${Config.DEFAULT_PORT}/assist/updates/"
-    private val http: OkHttpClient = client.newBuilder()
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).build()
+    private val http: OkHttpClient by lazy {
+        pinnedHttp.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).build()
+    }
     private val active = AtomicReference<Call?>()
 
     private fun <T> request(name: String, timeout: Long, read: (okhttp3.Response) -> T): T {
@@ -142,6 +135,8 @@ internal fun verifyUpdateApk(context: Context, file: File, release: AppRelease, 
 }
 
 internal class UpdateManager(private val context: Context, private val source: UpdateSource,
+    private val hasConsent: () -> Boolean,
+    private val idle: () -> Boolean,
     private val currentCode: Long = BuildConfig.VERSION_CODE.toLong(),
     private val verify: (File, AppRelease) -> Unit = { file, release -> verifyUpdateApk(context, file, release, currentCode) }) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -150,11 +145,11 @@ internal class UpdateManager(private val context: Context, private val source: U
     private var operation: Job? = null
     private var generation = 0
     private var lastAutoCheck: Long? = null
-    private val directory = File(context.cacheDir, "updates")
+    private val directory by lazy { File(context.cacheDir, "updates") }
     private val apk get() = File(directory, "update.apk")
 
     fun check(automatic: Boolean = false) {
-        if (operation?.isActive == true) return
+        if (!hasConsent() || operation?.isActive == true || (automatic && !idle())) return
         val now = SystemClock.elapsedRealtime()
         if (automatic && (lastAutoCheck?.let { now - it < 6 * 60 * 60 * 1000L } == true ||
                 _state.value is UpdateState.Ready || _state.value is UpdateState.Available)) return
@@ -164,6 +159,7 @@ internal class UpdateManager(private val context: Context, private val source: U
         operation = scope.launch {
             try {
                 val release = withContext(Dispatchers.IO) { source.latest() }
+                if (gen != generation) return@launch
                 if (release.code <= currentCode) { _state.value = UpdateState.Current; return@launch }
                 if (release.minSdk > Build.VERSION.SDK_INT) throw IOException("新版本需要更新的 Android 系统")
                 val cached = withContext(Dispatchers.IO) { apk.exists() && runCatching { verify(apk, release) }.isSuccess }
@@ -180,7 +176,7 @@ internal class UpdateManager(private val context: Context, private val source: U
             is UpdateState.Failed -> current.retry
             else -> null
         } ?: return
-        if (AssistLink.session.value != Session.IDLE) return
+        if (!hasConsent() || !idle()) return
         val gen = ++generation
         _state.value = UpdateState.Downloading(release, 0)
         operation = scope.launch {
@@ -210,6 +206,14 @@ internal class UpdateManager(private val context: Context, private val source: U
         }
     }
 
+    fun stopForPrivacy() {
+        generation++
+        lastAutoCheck = null
+        operation?.cancel()
+        source.cancel()
+        _state.value = UpdateState.Idle
+    }
+
     fun cancel() {
         val release = (_state.value as? UpdateState.Downloading)?.release ?: return
         generation++
@@ -219,14 +223,16 @@ internal class UpdateManager(private val context: Context, private val source: U
 
     fun install(onError: (String) -> Unit) {
         val release = (_state.value as? UpdateState.Ready)?.release ?: return
-        if (operation?.isActive == true) return
-        if (AssistLink.session.value != Session.IDLE || CaptureService.active) { onError("请先结束协助再安装更新"); return }
+        if (!hasConsent() || operation?.isActive == true) return
+        if (!idle()) { onError("请先结束协助再安装更新"); return }
         operation = scope.launch {
             try {
                 withContext(Dispatchers.IO) { verify(apk, release) }
-                if (AssistLink.session.value != Session.IDLE || CaptureService.active) { onError("请先结束协助再安装更新"); return@launch }
+                if (!hasConsent()) return@launch
+                if (!idle()) { onError("请先结束协助再安装更新"); return@launch }
                 context.startActivity(installIntent(context, apk).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
                 val message = "无法打开安装，请重新下载或检查安装权限"
                 _state.value = UpdateState.Failed(message, release)
                 onError(message)
@@ -244,9 +250,5 @@ internal class UpdateManager(private val context: Context, private val source: U
 internal fun installIntent(context: Context, file: File): Intent = Intent(Intent.ACTION_VIEW)
     .setDataAndType(FileProvider.getUriForFile(context, context.packageName + ".updates", file), "application/vnd.android.package-archive")
     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-
-internal object AppUpdates {
-    val manager by lazy { UpdateManager(App.app, ServerUpdateSource(AssistLink.httpClient)) }
-}
 
 class UpdateFileProvider : FileProvider()

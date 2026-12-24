@@ -24,7 +24,7 @@ fun diagnostics(ctx: Context): String = buildString {
     appendLine("角色：${AssistLink.prefs.role ?: "未选择"}")
     appendLine("配对：${if (AssistLink.prefs.paired) "已配对" else "未配对"}")
     appendLine("对方：${AssistLink.prefs.peerName ?: "-"}")
-    appendLine("连接：${AssistLink.connection.value}；会话：${AssistLink.session.value}；恢复：${AssistLink.recovering.value}")
+    appendLine("连接：${AssistLink.connection.value}；会话：${AssistLink.session}；恢复：${AssistLink.recovering}")
     appendLine("通道：${AssistLink.videoChannel}；档位：${AssistLink.quality.value}；自动：${AssistLink.qualityAuto.value}")
     appendLine("权限：${Perms.snapshot(ctx)}")
     if (AssistLink.videoChannel == "WebRTC") {

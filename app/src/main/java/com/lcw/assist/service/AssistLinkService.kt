@@ -21,6 +21,7 @@ import com.lcw.assist.net.Proto
 import com.lcw.assist.session.AssistLink
 import com.lcw.assist.session.Perms
 import com.lcw.assist.session.Session
+import com.lcw.assist.session.SessionLifecycle
 import com.lcw.assist.util.AppLog
 
 /**
@@ -38,6 +39,10 @@ class AssistLinkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!AssistLink.prefs.agreed) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACT_STOP) {
             AssistLink.setReceiving(false)
             stopSelf()
@@ -46,7 +51,7 @@ class AssistLinkService : Service() {
         if (AssistLink.isHelpee && (!AssistLink.prefs.paired || !AssistLink.prefs.receiveEnabled)) {
             stopSelf(); return START_NOT_STICKY
         }
-        if (AssistLink.isController && intent?.action != ACT_SESSION && AssistLink.session.value == Session.IDLE) { stopSelf(); return START_NOT_STICKY }
+        if (AssistLink.isController && intent?.action != ACT_SESSION && AssistLink.session == Session.IDLE) { stopSelf(); return START_NOT_STICKY }
         val n = statusNotification()
         try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -73,7 +78,7 @@ class AssistLinkService : Service() {
         cancelRequest()
         instance = null
         lastKey = ""
-        if (AssistLink.isController && AssistLink.session.value != Session.IDLE) AssistLink.endSession(Proto.R_SERVICE)
+        if (AssistLink.isController && AssistLink.session != Session.IDLE) AssistLink.endSession(Proto.R_SERVICE)
         if (held) {
             held = false
             AssistLink.release()
@@ -89,15 +94,15 @@ class AssistLinkService : Service() {
     internal fun notificationKey(): String = buildString {
         append(if (AssistLink.isController) "c" else "h")
         append('|').append(AssistLink.peerName.value)
-        append('|').append(AssistLink.recovering.value)
-        append('|').append(AssistLink.session.value)
+        append('|').append(AssistLink.recovering)
+        append('|').append(AssistLink.session)
         append('|').append(AssistLink.control.value)
         append('|').append(AssistLink.sid)
     }
 
     private fun statusNotification(): Notification {
         val open = PendingIntent.getActivity(
-            this, 15, Intent(this, if (AssistLink.isController && AssistLink.session.value == Session.LIVE) AssistActivity::class.java else MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PI
+            this, 15, Intent(this, if (AssistLink.isController && AssistLink.session == Session.LIVE) AssistActivity::class.java else MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PI
         )
         val stop = if (AssistLink.isController) PendingIntent.getBroadcast(
             this, 16, Intent(this, ActionReceiver::class.java).setAction(ACT_END)
@@ -107,7 +112,7 @@ class AssistLinkService : Service() {
         return NotificationCompat.Builder(this, App.CH_STATUS)
             .setSmallIcon(R.drawable.ic_stat_assist)
             .setContentTitle(if (AssistLink.isController) "正在协助 ${AssistLink.peerName.value}" else "接收协助已开启")
-            .setContentText(if (AssistLink.recovering.value) "正在恢复连接" else when (AssistLink.session.value) {
+            .setContentText(if (AssistLink.recovering) "正在恢复连接" else when (AssistLink.session) {
                 Session.REQUESTED -> "等待对方同意"
                 Session.ACCEPTED -> "等待投屏授权"
                 Session.LIVE -> if (AssistLink.control.value) "已允许代操作，点此返回" else "协助进行中，点此返回"
@@ -119,8 +124,8 @@ class AssistLinkService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(open)
             .apply {
-                if (AssistLink.isController) addAction(0, if (AssistLink.session.value == Session.LIVE) "返回看屏" else "返回协助", open)
-                else if (AssistLink.session.value == Session.PAUSED) addAction(0, "继续共享", PendingIntent.getActivity(
+                if (AssistLink.isController) addAction(0, if (AssistLink.session == Session.LIVE) "返回看屏" else "返回协助", open)
+                else if (AssistLink.session == Session.PAUSED) addAction(0, "继续共享", PendingIntent.getActivity(
                     this@AssistLinkService, 17,
                     Intent(this@AssistLinkService, CaptureActivity::class.java)
                         .setAction(CaptureActivity.ACTION_RESUME)
@@ -165,7 +170,7 @@ class AssistLinkService : Service() {
 
         fun startSession(ctx: Context, done: (Boolean) -> Unit) {
             if (stopRequested) {
-                handler.postDelayed({ if (AssistLink.session.value == Session.IDLE) startSession(ctx, done) }, 100)
+                handler.postDelayed({ if (AssistLink.session == Session.IDLE) startSession(ctx, done) }, 100)
                 return
             }
             if (running) { done(true); return }
@@ -225,15 +230,15 @@ class AssistLinkService : Service() {
                 .setSmallIcon(R.drawable.ic_stat_assist)
                 .setContentTitle("${AssistLink.peerName.value} 想帮你看屏幕")
                 .setContentText("打开后选择共享方式")
-                .setStyle(NotificationCompat.BigTextStyle().bigText("打开后选择仅共享屏幕，或允许家人本次操作。"))
+                .setStyle(NotificationCompat.BigTextStyle().bigText("请先核对家人姓名和设备尾号，再决定是否共享屏幕。"))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setDefaults(Notification.DEFAULT_ALL)
                 .setAutoCancel(true)
-                .setTimeoutAfter(AssistLink.REQ_TIMEOUT_MS)
+                .setTimeoutAfter(SessionLifecycle.REQUEST_MS)
                 .setContentIntent(accept)
                 .addAction(0, "查看请求", accept)
-                .addAction(0, "现在不方便", decline)
+                .addAction(0, "暂不接受", decline)
                 .build()
             s.nm().notify(NOTIF_REQ, n)
         }

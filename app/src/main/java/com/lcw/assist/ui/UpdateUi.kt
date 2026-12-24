@@ -13,7 +13,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,19 +25,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lcw.assist.App
 import com.lcw.assist.BuildConfig
 import com.lcw.assist.session.AssistLink
 import com.lcw.assist.session.Session
-import com.lcw.assist.update.AppUpdates
 import com.lcw.assist.update.UpdateManager
 import com.lcw.assist.update.UpdateState
 
 @Composable
-internal fun AppUpdateCard(manager: UpdateManager = AppUpdates.manager) {
+internal fun AppUpdateCard(manager: UpdateManager = App.app.updates) {
     val context = LocalContext.current
-    val state by manager.state.collectAsState()
-    val session by AssistLink.session.collectAsState()
-    val idle = session == Session.IDLE
+    val state by manager.state.collectAsStateWithLifecycle()
+    val session by AssistLink.sessionState.collectAsStateWithLifecycle()
+    val idle = session.stage == Session.IDLE
     val report: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     var installationRequested by rememberSaveable { mutableStateOf(false) }
     var canInstall by remember { mutableStateOf(Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()) }
@@ -104,11 +104,11 @@ internal fun AppUpdateCard(manager: UpdateManager = AppUpdates.manager) {
 
 @Composable
 internal fun AppUpdatePrompt(enabled: Boolean, onOpen: () -> Unit) {
-    val state by AppUpdates.manager.state.collectAsState()
-    val session by AssistLink.session.collectAsState()
+    val state by App.app.updates.state.collectAsStateWithLifecycle()
+    val session by AssistLink.sessionState.collectAsStateWithLifecycle()
     var dismissed by rememberSaveable { mutableLongStateOf(0L) }
     val release = (state as? UpdateState.Available)?.release
-    if (enabled && session == Session.IDLE && release != null && dismissed != release.code) {
+    if (enabled && session.stage == Session.IDLE && release != null && dismissed != release.code) {
         AssistDialog(title = "发现新版本 v${release.name}", text = release.notes,
             confirm = "查看更新", onConfirm = { dismissed = release.code; onOpen() },
             onDismiss = { dismissed = release.code })

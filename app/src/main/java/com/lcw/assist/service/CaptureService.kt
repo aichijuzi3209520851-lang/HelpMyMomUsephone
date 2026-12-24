@@ -291,9 +291,9 @@ class CaptureService : Service() {
             }
         }
         s.launch {
-            AssistLink.session.collect {
+            AssistLink.sessionState.collect {
                 // 会话结束时按真实原因收尾（对端离线、锁屏、对方结束……），日志和提示才对得上
-                if (it == Session.IDLE) stopCapture(AssistLink.endedReason.value ?: Proto.R_USER)
+                if (it.stage == Session.IDLE) stopCapture(AssistLink.endedReason.value ?: Proto.R_USER)
             }
         }
         main.post(ticker)

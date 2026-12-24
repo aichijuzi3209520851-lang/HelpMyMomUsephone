@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lcw.assist.BuildConfig
 import com.lcw.assist.data.Config
 import com.lcw.assist.net.serverConnectionError
 import com.lcw.assist.session.AssistLink
+import com.lcw.assist.session.ConnectionState
 import com.lcw.assist.session.Perms
 import com.lcw.assist.ui.ActionButton
 import com.lcw.assist.ui.AssistCard
@@ -73,11 +75,17 @@ import kotlinx.coroutines.launch
  * 全部收到这里，首页只留一个「设置」入口。
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onReplayGuide: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onHelp: () -> Unit) {
     val ctx = LocalContext.current
-    val connected by AssistLink.connected.collectAsState()
-    val paired by AssistLink.paired.collectAsState()
-    val unpairing by AssistLink.unpairing.collectAsState()
+    var privacy by rememberSaveable { mutableStateOf(false) }
+    if (privacy) {
+        PrivacyScreen(onClose = { privacy = false })
+        return
+    }
+    val connection by AssistLink.connection.collectAsStateWithLifecycle()
+    val connected = connection == ConnectionState.CONNECTED
+    val paired by AssistLink.paired.collectAsStateWithLifecycle()
+    val unpairing by AssistLink.unpairing.collectAsStateWithLifecycle()
     val role = AssistLink.prefs.role
     var confirmUnpair by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -118,6 +126,9 @@ fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onReplayGui
         ) {
             if (updateFirst) AppUpdateCard()
             AssistCard { ModeSelector() }
+            AssistCard {
+                SettingRow(Glyph.Shield, "隐私与协议", "查看协议、撤回同意", onClick = { privacy = true })
+            }
             if (!paired) NoticeBar("尚未配对", action = "去配对", onAction = onBack)
             else if (!connected) NoticeBar("本机尚未连接", tone = Tone.Warn, action = "重连", onAction = { AssistLink.reconnect() })
             operationError?.let { NoticeBar(it, tone = Tone.Danger) }
@@ -155,40 +166,11 @@ fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onReplayGui
                 }, Modifier.fillMaxWidth())
             }
 
-            key(serverAddress) { ServerConnectionTest(paired) }
             if (!updateFirst) AppUpdateCard()
 
-            SectionHeader("画面与连接", Modifier.padding(top = 8.dp))
-            var lowLatency by remember { mutableStateOf(AssistLink.prefs.videoLegacy) }
-            AssistCard {
-                SectionTitle("视频通道")
-                Spacer(Modifier.height(6.dp))
-                Text(if (lowLatency) "兼容模式使用 JPEG，目标 8–15 帧/秒。经服务器中转，服务器可读取共享内容。"
-                    else "WebRTC 端到端加密。自动画质根据接收情况调整，最高长边 1920 像素、目标 30 帧/秒。协助中可在“画质与工具”里手动选档。",
-                    fontSize = 16.sp, color = Ui.TextSecondary)
-                Spacer(Modifier.height(12.dp))
-                ActionButton(if (lowLatency) "切换到 WebRTC" else "切换到低延迟兼容", {
-                    lowLatency = !lowLatency
-                    AssistLink.prefs.videoLegacy = lowLatency
-                }, Modifier.fillMaxWidth(), outlined = true)
-            }
-            var onlyRelay by remember { mutableStateOf(AssistLink.prefs.relayOnly) }
-            AssistCard {
-                SectionTitle("WebRTC 连接方式")
-                Spacer(Modifier.height(6.dp))
-                Text(if (onlyRelay) "仅在 WebRTC 通道生效：只走加密中继，对方看不到你的网络地址，可能增加延迟。"
-                    else "仅在 WebRTC 通道生效：优先直连，失败时尝试加密中继。直连会向对方和 Cloudflare 探测服务暴露网络地址。",
-                    fontSize = 16.sp, color = Ui.TextSecondary)
-                Spacer(Modifier.height(12.dp))
-                // 窄屏 + 1.5 倍字体下八个字符会在按钮里断成孤字，改用等长的六字标签并铺满卡片宽度
-                ActionButton(if (onlyRelay) "下次优先直连" else "下次仅用中继", {
-                    onlyRelay = !onlyRelay
-                    AssistLink.prefs.relayOnly = onlyRelay
-                }, Modifier.fillMaxWidth(), outlined = true)
-            }
             SectionHeader("日常设置", Modifier.padding(top = 8.dp))
             if (AssistLink.isHelpee && paired) {
-                val receiving by AssistLink.receiveEnabled.collectAsState()
+                val receiving by AssistLink.receiveEnabled.collectAsStateWithLifecycle()
                 ReceiveControl(receiving) { AssistLink.setReceiving(it) }
             }
             AssistCard(padding = 14.dp) {
@@ -206,15 +188,16 @@ fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onReplayGui
                 SettingRow(
                     glyph = Glyph.Help,
                     title = "使用帮助",
+                    subtitle = "功能步骤和新手引导",
                     tint = Ui.Primary,
-                    onClick = onReplayGuide,
+                    onClick = onHelp,
                 )
             }
 
             ExpandableSection("电池与后台", "") {
                 AssistCard {
-                    Text("应用只能检查电池优化，不能确认厂商自启动开关是否已开启。", fontSize = 18.sp)
-                    ActionButton("查看电池优化", { ctx.startActivity(Perms.intentFor(ctx, "battery")) }, Modifier.fillMaxWidth(), outlined = true)
+                    Text("允许在后台运行，可减少协助中断。部分手机还需在系统里允许自启动。", fontSize = 18.sp)
+                    ActionButton("查看后台运行设置", { ctx.startActivity(Perms.intentFor(ctx, "battery")) }, Modifier.fillMaxWidth(), outlined = true)
                     Spacer(Modifier.height(12.dp))
                     Text("小米／HyperOS：在应用详情中查找自启动和省电策略；找不到时，在系统设置搜索本应用。具体名称以本机为准。", fontSize = 16.sp, color = Ui.TextSecondary)
                     ActionButton("打开应用详情", { ctx.startActivity(Perms.intentFor(ctx, "details")) }, Modifier.fillMaxWidth(), outlined = true)
@@ -223,18 +206,59 @@ fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onReplayGui
             ExpandableSection("连接诊断", when { connected -> "连接正常"; paired -> "尚未连接"; else -> "尚未配对" }) {
                 ConnectionCard(connected, paired)
                 AssistCard {
-                    val session by AssistLink.session.collectAsState()
-                    val connection by AssistLink.connection.collectAsState()
-                    val rx by AssistLink.rxFrames.collectAsState()
-                    val tx by AssistLink.txFrames.collectAsState()
-                    val retries by AssistLink.reconnectCount.collectAsState()
-                    Text("连接：$connection\n会话：$session\n收帧：$rx · 发帧：$tx · 重连：$retries", fontSize = 16.sp, color = Ui.TextSecondary)
+                    val state by AssistLink.sessionState.collectAsStateWithLifecycle()
+                    val rx by AssistLink.rxFrames.collectAsStateWithLifecycle()
+                    val tx by AssistLink.txFrames.collectAsStateWithLifecycle()
+                    val retries by AssistLink.reconnectCount.collectAsStateWithLifecycle()
+                    Text("连接：$connection\n会话：${state.stage}\n收帧：$rx · 发帧：$tx · 重连：$retries", fontSize = 16.sp, color = Ui.TextSecondary)
                     Spacer(Modifier.height(12.dp))
                     CopyDoneButton("复制排障信息") { copyDeviceInfo(ctx) }
                     ActionButton("导出运行日志", { AppLog.share(ctx) }, Modifier.fillMaxWidth(), outlined = true)
                 }
             }
-            ExpandableSection("高级设置", "") {
+            ExpandableSection("高级设置", "隐私与连接方式、配对管理") {
+                key(serverAddress) { ServerConnectionTest(paired) }
+
+                SectionHeader("隐私与连接方式", Modifier.padding(top = 8.dp))
+                var lowLatency by remember { mutableStateOf(AssistLink.prefs.videoLegacy) }
+                AssistCard {
+                    SectionTitle("视频通道")
+                    Spacer(Modifier.height(6.dp))
+                    Text(if (lowLatency) "兼容模式使用 JPEG，目标 8–15 帧/秒。经服务器中转，服务器可读取共享内容。"
+                        else "WebRTC 端到端加密。自动画质根据接收情况调整，最高长边 1920 像素、目标 30 帧/秒。协助中可在“画质与工具”里手动选档。",
+                        fontSize = 16.sp, color = Ui.TextSecondary)
+                    Spacer(Modifier.height(12.dp))
+                    ActionButton(if (lowLatency) "切换到 WebRTC" else "切换到低延迟兼容", {
+                        lowLatency = !lowLatency
+                        AssistLink.prefs.videoLegacy = lowLatency
+                    }, Modifier.fillMaxWidth(), outlined = true)
+                }
+                var onlyRelay by remember { mutableStateOf(AssistLink.prefs.relayOnly) }
+                var consent by remember { mutableStateOf(false) }
+                if (consent) AssistDialog(
+                    title = "允许直连探测？",
+                    text = "为尝试直连，Cloudflare（美国）的公共服务将收到您的 IP 地址和端口，可能涉及跨境处理。家人也可能看到您的网络地址。拒绝仍可用加密中继。可随时在这里改回中继。详情见隐私政策第二节。",
+                    confirm = "同意直连探测", onConfirm = {
+                        onlyRelay = false
+                        AssistLink.prefs.relayOnly = false
+                        consent = false
+                    }, onDismiss = { consent = false },
+                )
+                AssistCard {
+                    SectionTitle("WebRTC 连接方式")
+                    Spacer(Modifier.height(6.dp))
+                    Text(if (onlyRelay) "仅在 WebRTC 通道生效：只走加密中继，对方看不到你的网络地址，可能增加延迟。"
+                        else "仅在 WebRTC 通道生效：优先直连，失败时尝试加密中继。直连会向对方和 Cloudflare 探测服务暴露网络地址。",
+                        fontSize = 16.sp, color = Ui.TextSecondary)
+                    Spacer(Modifier.height(12.dp))
+                    // 窄屏 + 1.5 倍字体下八个字符会在按钮里断成孤字，改用等长的六字标签并铺满卡片宽度
+                    ActionButton(if (onlyRelay) "下次优先直连" else "下次仅用中继", {
+                        if (onlyRelay) consent = true else {
+                            onlyRelay = true
+                            AssistLink.prefs.relayOnly = true
+                        }
+                    }, Modifier.fillMaxWidth(), outlined = true)
+                }
                 Text("已配对时须先解除配对才能更换服务器。连接受内置证书与公钥固定约束，不能直接连接任意自建服务器。", fontSize = 14.sp, color = Ui.TextSecondary)
                 ServerEditor { serverAddress = "${AssistLink.prefs.host}:${AssistLink.prefs.port}" }
                 if (paired) ActionButton(if (unpairing) "正在解除配对…" else "解除配对", { confirmUnpair = true }, Modifier.fillMaxWidth(), enabled = !unpairing, outlined = true)
@@ -250,7 +274,7 @@ fun SettingsScreen(onBack: () -> Unit, updateFirst: Boolean = false, onReplayGui
                         color = Ui.TextPrimary,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Bullet("默认用 WebRTC 传输画面，可直连或使用加密中继。兼容模式下中转服务器可以读取画面。")
+                    Bullet("默认加密传输画面。使用兼容模式时，转发画面的服务方也能看到屏幕。")
                     Bullet("服务端不存储画面和笔迹。本机会保存有限的诊断日志。")
                     Bullet("常驻服务仅用于保持与对方的连接")
                     Spacer(Modifier.height(10.dp))
@@ -319,7 +343,7 @@ private fun ConnectionCard(connected: Boolean, paired: Boolean) {
             }
             if (paired) OutlinedButton(
                 onClick = { AssistLink.reconnect() },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.heightIn(min = touchSize),
             ) { Text("重连", fontSize = 14.sp) }
         }
     }
@@ -383,7 +407,7 @@ private fun ServerEditor(onSaved: () -> Unit) {
     val builtIn = host.trim() == Config.DEFAULT_HOST
 
     val valid = host.matches(Regex("[A-Za-z0-9.-]+")) && (port.toIntOrNull() ?: 0) in 1..65535 && port != "80"
-    val paired by AssistLink.paired.collectAsState()
+    val paired by AssistLink.paired.collectAsStateWithLifecycle()
     val dirty = host.trim() != AssistLink.prefs.host || (port.toIntOrNull() ?: 0) != AssistLink.prefs.port
 
     LaunchedEffect(saved) {

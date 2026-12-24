@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -66,7 +65,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -212,42 +210,37 @@ fun GlyphIcon(kind: Glyph, tint: Color, modifier: Modifier = Modifier) {
 fun GlyphButton(kind: Glyph, label: String, onClick: () -> Unit) {
     TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState()) {
-        IconButton(onClick, Modifier.size(touchSize).glass(CircleShape).semantics { contentDescription = label }) {
+        IconButton(onClick, Modifier.size(touchSize).semantics { contentDescription = label }) {
             GlyphIcon(kind, Ui.TextPrimary, Modifier.size(if (LocalLargeMode.current) 30.dp else 24.dp))
         }
     }
 }
 
 @Composable
-fun PeerHeader(name: String, controller: Boolean, modifier: Modifier = Modifier, online: Boolean? = null) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val large = LocalLargeMode.current
-        val tall = LocalWindowInfo.current.containerDpSize.height >= 730.dp && maxWidth >= 310.dp &&
-            LocalDensity.current.fontScale < 1.55f
-        val hero = tall && controller && online != null
-        @Composable
-        fun identity(modifier: Modifier) {
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp),
-                horizontalAlignment = if (hero) Alignment.CenterHorizontally else Alignment.Start) {
-                if (LocalWindowInfo.current.containerDpSize.height >= 450.dp)
-                    Text(if (controller) "我要帮助的家人" else "可以帮助我的家人", fontSize = 15.sp, color = Ui.TextSecondary)
-                Text(name, fontSize = if (large) 30.sp else 27.sp, lineHeight = 1.25.em,
-                    fontWeight = FontWeight.Bold, color = Ui.TextPrimary,
-                    textAlign = if (hero) TextAlign.Center else TextAlign.Start)
-                if (online != null) StatusPill(if (online) "在线" else "离线", online)
+fun PeerHeader(name: String, online: Boolean, status: AssistanceStatus) {
+    AssistCard(padding = 20.dp) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box {
+                Box(Modifier.size(if (LocalLargeMode.current) 88.dp else 76.dp)
+                    .clip(CircleShape).background(Ui.PrimaryBg), contentAlignment = Alignment.Center) {
+                    Text(name.substring(0, name.offsetByCodePoints(0, 1)), color = Ui.Primary,
+                        fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape)
+                    .background(if (online) Ui.Green else Ui.InputBorder).border(3.dp, Ui.Card, CircleShape)
+                    .semantics { contentDescription = if (online) "在线" else "离线" })
             }
+            Text(name, fontSize = 24.sp, lineHeight = 1.3.em, fontWeight = FontWeight.Bold,
+                color = Ui.TextPrimary, textAlign = TextAlign.Center)
+            val ready = status.tone == StatusTone.Ready
+            Text(status.title, color = if (ready) Ui.GreenText else Ui.Amber, fontSize = 16.sp,
+                fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (ready) Ui.GreenBg else Ui.AmberBg)
+                    .padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            if (status.detail.isNotBlank()) Text(status.detail, color = Ui.TextSecondary,
+                fontSize = 16.sp, textAlign = TextAlign.Center)
         }
-        if (hero) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Swallows(Modifier.width(if (large) 234.dp else 276.dp))
-                identity(Modifier.fillMaxWidth())
-            }
-        } else if (tall && !controller && name.length <= 12) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                identity(Modifier.weight(1f))
-                Swallows(Modifier.fillMaxWidth(if (large) 0.36f else 0.42f))
-            }
-        } else identity(Modifier.fillMaxWidth())
     }
 }
 
@@ -280,8 +273,7 @@ fun GlyphBadge(
     val scale = if (LocalLargeMode.current) 1.24f else 1f
     Box(
         modifier.size(box * scale).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.08f), tint.copy(alpha = 0.16f))))
-            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+            .background(if (tint == Ui.Red) Ui.RedBg else if (tint == Ui.Amber) Ui.AmberBg else Ui.PrimaryBg),
         contentAlignment = Alignment.Center,
     ) { GlyphIcon(kind, tint, Modifier.size(icon * scale)) }
 }
@@ -301,7 +293,7 @@ fun AssistCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val base = modifier.fillMaxWidth().glass(tint = container, rim = borderColor)
+    val base = modifier.fillMaxWidth().panel(tint = container, rim = borderColor)
     val panel = if (onClick == null) base else base.clickable(role = Role.Button, onClick = onClick)
     Column(panel.padding(padding), content = content)
 }
@@ -372,7 +364,7 @@ fun SettingRow(
     var m = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
     if (onClick != null) m = m.clickable(onClick = onClick)
     Row(
-        m.padding(vertical = 10.dp),
+        m.heightIn(min = touchSize).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         GlyphBadge(glyph, tint, box = box, icon = box * 0.53f)
@@ -435,27 +427,26 @@ fun ActionButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f,
         if (pressed) tween(100) else spring(dampingRatio = 0.6f, stiffness = 550f), label = "buttonPress")
-    val shape = RoundedCornerShape(22.dp)
-    val shades = when {
-        !enabled -> listOf(Color(0xFFE0EDF3), Color(0xFFD5E4EC))
-        outlined -> listOf(Color.White.copy(alpha = 0.92f), Ui.Card.copy(alpha = 0.74f))
-        danger -> listOf(Color(0xFFC33844), Ui.Red)
-        else -> listOf(Color(0xFF137F97), Ui.Primary, Ui.PrimaryDark)
+    val shape = Ui.ChipShape
+    val fill = when {
+        !enabled -> Ui.Border
+        outlined -> Ui.Card
+        danger -> Ui.Red
+        else -> Ui.Primary
     }
     val foreground = when {
         !enabled -> Ui.TextTertiary
         outlined -> if (danger) Ui.Red else Ui.PrimaryDark
         else -> Color.White
     }
-    val edge = if (outlined && enabled) foreground.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.55f)
     Box(modifier.clip(shape)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .background(Brush.linearGradient(shades), shape)
-        .border(1.dp, Brush.verticalGradient(listOf(edge, edge.copy(alpha = 0.22f), edge)), shape)
+        .background(fill, shape)
+        .then(if (outlined) Modifier.border(1.dp, Ui.InputBorder, shape) else Modifier)
         .heightIn(min = if (LocalLargeMode.current) 68.dp else 58.dp)
         .padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 19.sp, lineHeight = 1.35.em, color = foreground,
+        Text(label, fontSize = 17.sp, lineHeight = 1.45.em, color = foreground,
             fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             style = androidx.compose.ui.text.TextStyle(lineBreak = LineBreak.Heading))
     }
@@ -479,7 +470,7 @@ fun StatusCard(status: AssistanceStatus, modifier: Modifier = Modifier) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val badgeSpace = if (LocalLargeMode.current) 62.dp else 52.dp
             val titleWidth = with(LocalDensity.current) { 20.sp.toDp() * status.title.length.coerceAtMost(6) }
-            val showBadge = maxWidth >= titleWidth + badgeSpace
+            val showBadge = status.tone == StatusTone.Ready || maxWidth >= titleWidth + badgeSpace
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (showBadge) SpringFeedback(status.tone) {
                     GlyphBadge(when (status.tone) {
@@ -505,7 +496,6 @@ fun StatusCard(status: AssistanceStatus, modifier: Modifier = Modifier) {
 
 @Composable
 fun SetupSteps(controller: Boolean, paired: Boolean, notifications: Boolean = false, overlay: Boolean = false, ready: Boolean = false) {
-    val large = LocalLargeMode.current
     val labels = if (controller) listOf("输入配对码", "配对成功", "开启通知", "准备完成")
         else listOf("配对家人", "开启通知", "开启悬浮窗", "准备完成")
     val done = if (controller) when { !paired -> 0; !notifications -> 2; !ready -> 3; else -> 4 }
@@ -513,27 +503,12 @@ fun SetupSteps(controller: Boolean, paired: Boolean, notifications: Boolean = fa
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
         stateDescription = "首次设置，已完成 $done 项，共 4 项"
     }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { index, _ ->
-                val completed = index < done
-                val tint by animateColorAsState(if (completed) Ui.GreenText else if (index == done) Ui.PrimaryDark else Ui.TextSecondary, label = "stepColor")
-                SpringFeedback(completed) {
-                    Box(Modifier.size(if (large) 36.dp else 28.dp).clip(CircleShape).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        if (completed) GlyphIcon(Glyph.Check, tint, Modifier.size(if (large) 24.dp else 18.dp))
-                        else if (index == done) Box(Modifier.size(10.dp).clip(CircleShape).background(tint))
-                        else Box(Modifier.size(8.dp).border(1.5.dp, tint, CircleShape))
-                    }
-                }
-                if (index < labels.lastIndex) {
-                    val progress by animateFloatAsState(if (completed) 1f else 0f, spring(dampingRatio = 0.7f), label = "stepLine")
-                    Canvas(Modifier.weight(1f).padding(horizontal = 6.dp).height(2.dp)) {
-                        drawLine(Ui.Border, Offset.Zero, Offset(size.width, 0f), size.height)
-                        drawLine(Ui.GreenText, Offset.Zero, Offset(size.width * progress, 0f), size.height)
-                    }
-                }
-            }
+        val step = (done + 1).coerceAtMost(4)
+        Text(if (done == 4) "准备完成" else "步骤 $step / 4 · ${labels[done]}", fontSize = 16.sp,
+            color = Ui.PrimaryDark, fontWeight = FontWeight.Medium)
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Ui.Border)) {
+            Box(Modifier.fillMaxWidth(step / 4f).height(5.dp).background(Ui.Primary))
         }
-        Text(if (done == 4) "准备完成" else "${done + 1}/4 · ${labels[done]}", fontSize = 16.sp, color = Ui.TextSecondary)
     }
 }
 
@@ -554,21 +529,18 @@ fun CopyDoneButton(label: String, enabled: Boolean = true, copy: () -> Unit) {
 fun ReceiveControl(checked: Boolean, onChange: (Boolean) -> Unit) {
     AssistCard(padding = 0.dp) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val em = with(LocalDensity.current) { 19.sp.toDp() }
+            val em = with(LocalDensity.current) { 17.sp.toDp() }
             val labelWidth = maxWidth - 36.dp - 52.dp - 12.dp // 两边留白、开关、间隔
             val bellSpace = if (LocalLargeMode.current) 57.dp else 48.dp
-            val showBell = labelWidth >= bellSpace + em * 4
+            val showBell = labelWidth >= bellSpace + em * 8
             Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)
                 .semantics { stateDescription = if (checked) "接收已开启" else "接收已关闭" }
                 .heightIn(min = if (LocalLargeMode.current) 80.dp else 68.dp)
                 .padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (showBell) GlyphBadge(Glyph.Bell, Ui.Primary, box = 36.dp, icon = 22.dp)
-                // 窄屏保留完整语义标签，按“接收 / 协助”分行，避免单个字落在下一行。
-                Box(Modifier.weight(1f)) {
-                    Text("接收协助", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ui.TextPrimary,
-                        modifier = if (labelWidth < em * 4) Modifier.width(em * 2.2f) else Modifier)
-                }
+                Text("允许家人发起协助", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ui.TextPrimary,
+                    modifier = Modifier.weight(1f), style = androidx.compose.ui.text.TextStyle(lineBreak = LineBreak.Heading))
                 Switch(checked, onCheckedChange = null, thumbContent = {
                     GlyphIcon(if (checked) Glyph.Check else Glyph.Cross,
                         if (checked) Ui.Primary else Color.White, Modifier.size(16.dp))
@@ -584,7 +556,7 @@ fun ExpandableSection(title: String, summary: String, content: @Composable () ->
     val angle by animateFloatAsState(if (expanded) 90f else 0f, spring(dampingRatio = 0.65f), label = "expandArrow")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { expanded = !expanded }, shape = Ui.ChipShape,
-            modifier = Modifier.fillMaxWidth().glass(Ui.ChipShape).heightIn(min = if (LocalLargeMode.current) 72.dp else 60.dp)
+            modifier = Modifier.fillMaxWidth().panel(Ui.ChipShape).heightIn(min = if (LocalLargeMode.current) 72.dp else 60.dp)
             .semantics { stateDescription = if (expanded) "已展开" else "已收起" }) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 18.sp, color = Ui.TextPrimary, fontWeight = FontWeight.SemiBold)
@@ -600,8 +572,7 @@ fun ExpandableSection(title: String, summary: String, content: @Composable () ->
 @Composable
 private fun HomeReadyPreview() = AssistTheme {
     Column(Modifier.background(Ui.Bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PeerHeader("家人", controller = false)
-        StatusCard(AssistanceStatus("已准备好", "", StatusTone.Ready))
+        StatusCard(AssistanceStatus("已准备好，等家人联系", "已绑定：小雨", StatusTone.Ready))
         ReceiveControl(true, {})
         ContextHelp("收到家人请求后，点击同意，再完成系统共享授权。")
     }

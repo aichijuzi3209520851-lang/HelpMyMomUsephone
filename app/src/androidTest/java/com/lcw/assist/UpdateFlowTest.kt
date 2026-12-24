@@ -37,6 +37,7 @@ class UpdateFlowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
+    private var idle = true
     private lateinit var manager: UpdateManager
     private lateinit var source: FakeSource
     private fun main(block: () -> Unit) = instrumentation.runOnMainSync(block)
@@ -44,10 +45,12 @@ class UpdateFlowTest {
     @Before fun prepare() {
         main {
             AssistLink.endSession(); AssistLinkService.stop(context); AssistLink.prefs.clearAll()
+            AssistLink.prefs.agreed = true
             AssistLink.prefs.host = "127.0.0.1"; AssistLink.prefs.onboarded = true
             File(context.cacheDir, "updates/update.apk").delete()
             source = FakeSource()
-            manager = UpdateManager(context, source, verify = { file, _ ->
+            manager = UpdateManager(context, source, hasConsent = { AssistLink.prefs.agreed },
+                idle = { idle }, verify = { file, _ ->
                 if (file.readText() != "valid-update") throw IOException("安装包校验失败，请重新下载")
             })
         }
@@ -150,6 +153,49 @@ class UpdateFlowTest {
         main { manager.check(automatic = true) }; waitFor { manager.state.value is UpdateState.Available }
         main { manager.check(automatic = true) }; assertEquals(1, source.checks)
         main { manager.check() }; waitFor { source.checks == 2 && manager.state.value is UpdateState.Available }
+    }
+
+    @Test fun revokedConsentBlocksChecksAndDownloadsAtTheManager() {
+        main { AssistLink.prefs.agreed = true }
+        try {
+            available()
+            main {
+                AssistLink.prefs.agreed = false
+                manager.download()
+                assertFalse(manager.state.value is UpdateState.Downloading)
+                manager.stopForPrivacy()
+                manager.check()
+                assertEquals(UpdateState.Idle, manager.state.value)
+            }
+            assertEquals(0, source.downloads)
+            assertEquals(1, source.checks)
+        } finally { main { AssistLink.prefs.agreed = true } }
+    }
+
+    @Test fun activeSessionBlocksAutomaticCheckDownloadAndInstall() {
+        main { idle = false; manager.check(automatic = true) }
+        assertEquals(UpdateState.Idle, manager.state.value)
+        available()
+        main { manager.download() }
+        assertEquals(0, source.downloads)
+        main { idle = true; manager.download() }
+        waitFor { manager.state.value is UpdateState.Ready }
+        var error: String? = null
+        main { idle = false; manager.install { error = it } }
+        assertNotNull(error)
+        assertTrue(manager.state.value is UpdateState.Ready)
+    }
+
+    @Test fun privacyStopDiscardsLateDownloadAndAllowsANewCheckAfterConsent() {
+        source.gate = CountDownLatch(1)
+        available()
+        main { manager.download() }
+        waitFor { source.downloads == 1 }
+        main { manager.stopForPrivacy() }
+        assertEquals(UpdateState.Idle, manager.state.value)
+        main { manager.check(automatic = true) }
+        waitFor { manager.state.value is UpdateState.Available }
+        assertEquals(2, source.checks)
     }
 
     @Test fun missingCachedApkCanBeDownloadedAgain() {

@@ -2,23 +2,13 @@ package com.lcw.assist.net
 
 import android.os.Handler
 import android.os.Looper
-import com.lcw.assist.App
-import com.lcw.assist.R
-import com.lcw.assist.data.Config
 import com.lcw.assist.data.Prefs
 import java.io.IOException
 import java.net.URLEncoder
-import java.security.KeyStore
-import java.security.MessageDigest
-import java.security.cert.CertificateFactory
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
-import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +16,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,41 +37,17 @@ import org.json.JSONObject
  *
  * TLS：只信任应用内置的那张证书，并且固定它的公钥指纹。
  */
-internal class RelayClient(private val prefs: Prefs) : RelayTransport {
+internal class RelayClient(
+    private val prefs: Prefs,
+    socketFactory: () -> WebSocket.Factory = { pinnedHttp },
+) : RelayTransport {
 
     private val main = Handler(Looper.getMainLooper())
     private fun dispatch(block: () -> Unit) { main.post(block) }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val http: OkHttpClient by lazy { buildClient() }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val sockets by lazy(socketFactory)
+    internal val http: OkHttpClient get() = pinnedHttp
     private val json = "application/json; charset=utf-8".toMediaType()
-    private val pin: ByteArray =
-        Config.PIN_SPKI_SHA256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-
-    private fun buildClient(): OkHttpClient {
-        val cf = CertificateFactory.getInstance("X.509")
-        val ca = App.app.resources.openRawResource(R.raw.assist_ca).use {
-            cf.generateCertificate(it)
-        } as X509Certificate
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            setCertificateEntry("assist", ca)
-        }
-        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
-            init(ks)
-        }
-        val tm = tmf.trustManagers.first { it is X509TrustManager } as X509TrustManager
-        val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), null) }
-        return OkHttpClient.Builder()
-            .sslSocketFactory(ssl.socketFactory, tm)
-            .hostnameVerifier { _, session ->
-                val cert = session.peerCertificates.firstOrNull() as? X509Certificate
-                cert != null && MessageDigest.getInstance("SHA-256")
-                    .digest(cert.publicKey.encoded).contentEquals(pin)
-            }
-            .pingInterval(20, TimeUnit.SECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .build()
-    }
 
     // ------------------------------------------------------------------ HTTP
 
@@ -141,7 +108,7 @@ internal class RelayClient(private val prefs: Prefs) : RelayTransport {
                 if (latest.get() != null && scheduled.compareAndSet(false, true)) main.post(this)
             }
         }
-        return http.newWebSocket(b.build(), object : WebSocketListener() {
+        return sockets.newWebSocket(b.build(), object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, r: Response) = dispatch { onOpen(ws) }
             override fun onMessage(ws: WebSocket, text: String) = dispatch { onText(text) }
             override fun onMessage(ws: WebSocket, bytes: ByteString) {
@@ -208,44 +175,45 @@ internal class RelayClient(private val prefs: Prefs) : RelayTransport {
         onClosed: (Int, String) -> Unit,
         onError: (String) -> Unit,
     ): () -> Unit {
-        val alive = AtomicBoolean(true)
-        val generation = AtomicInteger(0)
-        scope.launch {
+        val job = scope.launch {
+            if (token.isNullOrEmpty()) {
+                onClosed(4001, "尚未配对")
+                return@launch
+            }
+            // 首次读取证书在后台完成。连接状态和回调在主线程串行处理。
+            withContext(Dispatchers.IO) { sockets }
             var retry = 0
-            while (alive.get() && isActive && shouldReconnect()) {
-                if (token.isNullOrEmpty()) {
-                    onClosed(4001, "尚未配对")
-                    return@launch
-                }
-                val attempt = generation.incrementAndGet()
-                val closed = AtomicBoolean(false)
+            while (isActive && shouldReconnect()) {
+                val closed = CompletableDeferred<Int>()
+                var opened = false
                 val ws = openWs(
                     path = "/ws?ch=ctl",
                     headers = mapOf("Authorization" to "Bearer $token"),
-                    onOpen = { w -> if (alive.get() && generation.get() == attempt) { retry = 0; onOpen(w) } else w.cancel() },
-                    onText = { s -> if (alive.get() && generation.get() == attempt) runCatching { JSONObject(s) }.getOrNull()?.let(onText) },
-                    onClosed = { c, r ->
-                        closed.set(true)
-                        if (c in TERMINAL) {
-                            alive.set(false)
-                        }
-                        if (alive.get() || c in TERMINAL) { if (generation.get() == attempt) onClosed(c, r) }
+                    onOpen = { w ->
+                        if (isActive && !closed.isCompleted) {
+                            opened = true
+                            retry = 0
+                            onOpen(w)
+                        } else w.cancel()
                     },
-                    onError = { m ->
-                        closed.set(true)
-                        if (alive.get() && generation.get() == attempt) onError(m)
+                    onText = { text ->
+                        if (isActive && !closed.isCompleted) runCatching { JSONObject(text) }.getOrNull()?.let(onText)
                     },
+                    onClosed = { c, r -> if (isActive && closed.complete(c)) onClosed(c, r) },
+                    onError = { m -> if (isActive && closed.complete(0)) onError(m) },
                 )
-                // WebSocket 接口没有 isClosed，靠 onClosed/onFailure 置位的 closed 标志判断。
-                // 回调本来就会置位，这里只是兜底，间隔拉长到 1 秒省掉绝大部分空转唤醒。
-                while (alive.get() && !closed.get()) delay(1000)
-                runCatching { ws.cancel() }
-                if (!alive.get() || !shouldReconnect()) break
+                // 等关闭回调或主动取消。每次连接独立等待，迟到的回调不会唤醒下一次连接。
+                val code = try { closed.await() } finally {
+                    if (!closed.isCompleted) {
+                        if (opened) ws.close(1000, "bye") else ws.cancel()
+                    }
+                }
+                if (code in TERMINAL || !shouldReconnect()) break
                 retry = (retry + 1).coerceAtMost(4)
                 delay((1000L shl (retry - 1)) + kotlin.random.Random.nextLong(0, 250))
             }
         }
-        return { alive.set(false) }
+        return { job.cancel() }
     }
 
     fun shutdown() = scope.cancel()

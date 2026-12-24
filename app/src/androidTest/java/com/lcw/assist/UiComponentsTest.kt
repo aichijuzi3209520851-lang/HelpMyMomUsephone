@@ -32,6 +32,7 @@ import com.lcw.assist.ui.ToolKind
 import com.lcw.assist.ui.Tone
 import com.lcw.assist.ui.ToolOptions
 import com.lcw.assist.ui.Ui
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -51,7 +52,7 @@ class UiComponentsTest {
         }
     }
 
-    @Test fun narrowReceiveLabelKeepsBothWordsAndOneSwitch() {
+    @Test fun narrowReceiveLabelKeepsFullTextAndOneSwitch() {
         var receiving by mutableStateOf(true)
         compose.setContent {
             val device = Density(LocalDensity.current.density, 2f)
@@ -60,12 +61,13 @@ class UiComponentsTest {
             }
         }
         val lines = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("接收协助", useUnmergedTree = true)
+        compose.onNodeWithText("允许家人发起协助", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
         val layout = lines.single()
-        assertEquals(2, layout.lineCount)
-        assertEquals(2, layout.getLineStart(1))
-        compose.onNodeWithText("接收协助").assertIsOn().assertHeightIsAtLeast(80.dp).performClick().assertIsOff()
+        assertTrue(layout.lineCount >= 2)
+        assertFalse(layout.hasVisualOverflow)
+        assertEquals(8, layout.getLineEnd(layout.lineCount - 1))
+        compose.onNodeWithText("允许家人发起协助").assertIsOn().assertHeightIsAtLeast(80.dp).performClick().assertIsOff()
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 26)
@@ -178,5 +180,28 @@ class UiComponentsTest {
         compose.runOnIdle { assertEquals("bad", quality); assertFalse(auto) }
         compose.onNodeWithText("自动").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(auto) }
+    }
+}
+
+class LauncherIconTest {
+    @Test fun launcherIconsKeepTheHandshakeInsideTheMask() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        for (id in listOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round)) {
+            val icon = requireNotNull(context.getDrawable(id))
+            val bitmap = android.graphics.Bitmap.createBitmap(240, 240, android.graphics.Bitmap.Config.ARGB_8888)
+            icon.setBounds(0, 0, 240, 240)
+            icon.draw(android.graphics.Canvas(bitmap))
+            val background = bitmap.getPixel(120, 40)
+            assertTrue(android.graphics.Color.red(background) > android.graphics.Color.green(background) + 60)
+            assertEquals(android.graphics.Color.WHITE, bitmap.getPixel(65, 110))
+            assertEquals(android.graphics.Color.WHITE, bitmap.getPixel(175, 110))
+            if (InstrumentationRegistry.getArguments().getString("screenshots") == "true") {
+                val file = context.resources.getResourceEntryName(id) + ".png"
+                java.io.File(context.getExternalFilesDir(null), file).outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+            bitmap.recycle()
+        }
     }
 }

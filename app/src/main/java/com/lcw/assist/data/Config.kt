@@ -16,7 +16,11 @@ object Config {
 
     const val MAX_DEVICE_NAME_LENGTH = 24
 
-    fun deviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+    fun deviceName(): String = when {
+        Build.MODEL.startsWith("sdk_gphone", ignoreCase = true) ||
+            Build.MODEL.startsWith("Android SDK built for", ignoreCase = true) -> "我的手机"
+        else -> "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+    }
 
     /** 自定义本机名称：压缩空白、去掉首尾空格，限制 24 个字符，拒绝控制字符和空白名称。 */
     fun cleanDeviceName(raw: String): String? {

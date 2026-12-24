@@ -1,6 +1,6 @@
-# 工程交接 · v2.2.0 晴湾
+# 工程交接 · v2.5.0
 
-2026-12-17，Android v2.2.0（17）已发布到应用内更新渠道。[发布与验证](docs/APP_UPDATES.md#v220-发布验证) · [使用与开发手册](docs/GUIDE.md) · [双模式设计](DESIGN.md) · [双真机验收](docs/REAL_DEVICE_ACCEPTANCE.md)
+2026-12-24，Android v2.5.0（22）已发布到应用内更新渠道。[发布与验证](docs/APP_UPDATES.md#v250-发布验证) · [使用与开发手册](docs/GUIDE.md) · [双模式设计](DESIGN.md) · [双真机验收](docs/REAL_DEVICE_ACCEPTANCE.md)
 
 ## 产品与边界
 
@@ -10,9 +10,11 @@
 
 | 位置 | 职责 |
 |---|---|
-| `session/AssistLink.kt` | 会话唯一入口，串行处理会话与网络回调，提供只读 StateFlow，维护连接代际 |
+| `session/AssistLink.kt` | 接收业务命令，协调连接、媒体和标注，过滤旧连接回调 |
+| `session/FamilyDevices.kt` | 配对、当前设备、在线与权限状态、其他家人的待命连接 |
+| `session/SessionMedia.kt` | WebRTC 与 JPEG 通道、重试、画质、帧与统计 |
 | `session/SessionModels.kt` | 会话阶段、连接状态、采集尺寸与标注事件定义 |
-| `session/SessionDeadlines.kt` | 可替换单调时钟，固定请求、授权、恢复、暂停预算 |
+| `session/SessionLifecycle.kt` | 集中校验阶段变化和期限，用一份只读状态同步会话号、阶段、恢复标志和倒计时 |
 | `session/FrameQualityGovernor.kt` | 按画面延迟自动升降画质档位 |
 | `session/AnnotationState.kt` | 有界笔迹、序号去重、过期、常驻、清除与指针快照 |
 | `session/Perms.kt` | 被协助端权限体检快照与设置页跳转 |
@@ -25,13 +27,15 @@
 | `service/AssistAccessibilityService.kt` | 代操作手势续接与敏感界面拦截 |
 | `CaptureActivity.kt` | 系统授权跳板，再次核验会话、阶段、期限，丢弃迟到结果 |
 | `AssistActivity.kt` | 最新帧可见时解码、内容区标注、工具栏；Activity 退出不结束会话 |
-| `MainActivity.kt` / `ui/SettingsScreen.kt` | 引导、配对、权限、首页、日常设置及诊断，业务命令交给 AssistLink |
+| `MainActivity.kt` / `ui/SettingsScreen.kt` | 页面入口、配对、权限、首页、日常设置及诊断，业务命令交给 AssistLink |
+| `ui/OnboardingScreen.kt` / `ui/HelpScreen.kt` | 首启图解和离线帮助目录，来电时由首页显示请求 |
 | `util/AppLog.kt` / `util/Diagnostics.kt` | 有界队列工作线程写日志，最多 400 行；排障文本两处共用 |
 | `ui/Theme.kt` / `ui/Glass.kt` | 标准与大字模式、触控尺寸、玻璃背景与顶栏 |
-| `update/AppUpdates.kt` | 应用内更新：检查、下载、校验与安装 |
+| `App.kt` / `update/AppUpdates.kt` | 应用提供同意与空闲条件，更新管理器在执行时校验，撤回同意时取消任务 |
+| `net/PinnedHttp.kt` | 协助和更新共用证书校验及连接池，更新地址独立 |
 | `server/relay.py` + `server/assist_relay/` | 入口加实现包：配对与令牌持久化、角色校验、控制转发、隔离视频槽位及后台清理 |
 
-`AssistLink` 仍是单例业务门面，未整体重写，也未引入多模块或依赖注入框架。画质调节、期限、标注、权限快照和 WebRTC 连接已提取为独立类；设备管理与连接编排仍有部分逻辑在 `AssistLink` 中，是后续可继续整理的结构性工作。
+`AssistLink` 保留业务入口、主控制连接与会话编排。设备状态由 `FamilyDevices` 持有，视频状态由 `SessionMedia` 持有。页面和服务通过 `AssistLink` 使用两者。
 
 网络及服务事件进入主线程后改变业务状态；抓屏、压紧像素、编码和图片解码在工作线程执行。日志落盘走独立线程。JPEG 兼容路径只保留最新帧。帮助方离开看屏页后，会话仍可继续，WebRTC 可能仍在接收和解码。统计值为会话内统计，结束会清空，应在结束前导出性能样本。
 
@@ -54,7 +58,7 @@
 | PAUSED | 解锁后点击继续 | ACCEPTED，重新系统授权，90 秒 |
 | 任一活跃阶段 | 本机结束、对方 END、相应阶段过期、权限丢失 | 本机立即清理，IDLE，保存原因 |
 
-请求 60 秒、授权 90 秒、恢复 30 秒、暂停 5 分钟均使用单调时间；重复消息或重试不延期。跨设备采集时间只测耗时。旧 sid 的通知、授权、END 不影响当前会话。
+请求 60 秒、授权 90 秒、恢复 30 秒、暂停 5 分钟均使用单调时间；重复消息或重试不延期。操作执行时再检查截止时间，恢复与请求或授权重叠时取最早期限。跨设备采集时间只测耗时。旧 sid 的通知、授权、END 不影响当前会话。
 
 结束先将 sid 清零并终止状态，再停投屏、视频、窗口、通知、计时任务和帧/标注/统计；最后尽力通知对端。收到 END/ENDED 不反向再发 END。帮助方停止会话服务，被协助方按接收开关决定是否待命。
 
@@ -72,7 +76,7 @@
 
 ## 存储和升级
 
-- 版本 `2.2.0 / versionCode 17`；原签名 SHA-256：`083b376a5a1dd5d854a885910dd77a3d17d22e5207a0e045ce6740a6bec19eec`。
+- 版本 `2.5.0 / versionCode 22`；原签名 SHA-256：`083b376a5a1dd5d854a885910dd77a3d17d22e5207a0e045ce6740a6bec19eec`。
 - SharedPreferences 继续使用 `assist`。`large_mode` 只保存本机显示偏好，默认关闭。旧已配对 helpee 缺少 `receive_enabled` 时默认开启；新配对按角色初始化开关；关闭后持久保存。
 - welcome 使用服务端令牌身份修正本地错位，更新页面状态并提示。不得用旧令牌直接切换身份或服务器。
 - unpair 先结束本机会话，HTTP 明确超时；成功或 401 令牌失效后才清凭据。失败保留重试信息。重置复用该过程，成功统一清存储、连接、服务和界面。

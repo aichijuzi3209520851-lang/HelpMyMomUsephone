@@ -47,7 +47,7 @@ class CaptureActivity : Activity() {
             ACTION_RESUME -> ok = AssistLink.tryResume()
         }
         // 请求已超时、被取消或对方不在线时，不再弹系统授权窗
-        if (!ok || AssistLink.session.value != Session.ACCEPTED) {
+        if (!ok || AssistLink.session != Session.ACCEPTED) {
             if (!ok) Toast.makeText(this, "请等对方重新发起协助", Toast.LENGTH_SHORT).show()
             finish()
             return

@@ -20,7 +20,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -67,7 +66,7 @@ private fun ToolbarButton(label: String, icon: ToolKind, selected: Boolean, modi
     TooltipBox(positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(description) } }, state = rememberTooltipState()) {
         Row(modifier.heightIn(min = touchSize).widthIn(min = touchSize).clip(Ui.ChipShape)
-            .background(Brush.verticalGradient(listOf(bg, bg.copy(alpha = 0.92f))))
+            .background(bg)
             .border(if (selected) 1.5.dp else 1.dp, if (selected) Color(0xFFA5EEFB) else Color(0x29FFFFFF), Ui.ChipShape)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { this.selected = selected; contentDescription = description }
@@ -179,7 +178,7 @@ fun ToolOptions(
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Triple("自动", "mid", true), Triple("高清", "good", false), Triple("均衡", "mid", false), Triple("流畅", "bad", false)).forEach { (label, value, automatic) ->
                 val chosen = if (automatic) auto else !auto && quality == value
-                Row(Modifier.heightIn(min = touchSize).glass(Ui.ChipShape, tint = if (chosen) Ui.PrimaryBg else Ui.Card)
+                Row(Modifier.heightIn(min = touchSize).panel(Ui.ChipShape, tint = if (chosen) Ui.PrimaryBg else Ui.Card)
                     .border(1.dp, if (chosen) Ui.Primary else Ui.Border, Ui.ChipShape)
                     .selectable(chosen, role = Role.RadioButton, onClick = { onQuality(value, automatic) }).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {

@@ -12,7 +12,8 @@
 > | `Logx.kt` | `util/AppLog.kt` |
 > | `Prefs.kt` / `Config.kt` | `data/Prefs.kt` / `data/Config.kt` |
 > | `Proto.kt` / `RelayClient.kt` / `RelayTransport.kt` / `TurnTunnel.kt` | `net/` 下同名文件 |
-> | `SessionDeadlines.kt` / `RtcSession.kt` / `RtcIdentity.kt` / `AnnotationState.kt` | `session/` 下同名文件 |
+> | `SessionDeadlines.kt` | `session/SessionLifecycle.kt` |
+> | `RtcSession.kt` / `RtcIdentity.kt` / `AnnotationState.kt` | `session/` 下同名文件 |
 > | `CaptureService.kt` / `AssistAccessibilityService.kt` | `service/` 下同名文件 |
 > | `AppUpdates.kt` | `update/AppUpdates.kt` |
 > | `SettingsScreen.kt` / `OnboardingScreen.kt` / `UpdateUi.kt` / `InkOverlayView.kt` | `ui/` 下同名文件 |

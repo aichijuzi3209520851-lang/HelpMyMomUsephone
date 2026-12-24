@@ -11,16 +11,16 @@
 | 项目 | 当前信息 |
 |---|---|
 | 应用名称 / 包名 | 远程协助 / `com.lcw.assist` |
-| 版本 | `versionName = 2.2.0`，`versionCode = 17` |
+| 版本 | `versionName = 2.5.0`，`versionCode = 22` |
 | 当前阶段 | 已发布至应用内更新渠道，双真机性能待复测 |
 | Android 范围 | 最低 API 24；编译与目标 API 37 |
 | Android 技术 | Kotlin、Jetpack Compose、OkHttp、MediaProjection、WebRTC、JPEG 低延迟通道 |
 | 服务端技术 | Python、aiohttp、SQLite、Nginx、coturn、systemd |
 | 业务协议 | 客户端协议 2；新服务端同时兼容协议 1、2 |
 | 初始基线 | `main` 上的 `6311bea`，应用 v1.3 |
-| 文档更新 | 2026-12-17 |
+| 文档更新 | 2026-12-24 |
 
-**v2.2.0「晴湾」**　欢迎页、身份选择、配对页和首页右上角均可点 **大字**，再点 **标准** 即可切回。设置页也可在「显示模式」中切换。每台手机单独记住选择，家人双方可以用不同字号。原有配对、视频通道和每次协助的授权流程保持不变。
+**显示模式**　欢迎页、身份选择、配对页和首页右上角均可点 **大字**，再点 **标准** 即可切回。设置页也可在「显示模式」中切换。每台手机单独记住选择，家人双方可以用不同字号。原有配对、视频通道和每次协助的授权流程保持不变。
 
 ## 阅读导航
 
@@ -61,7 +61,7 @@
 ### v2.2.0 使用建议
 
 1. **两台手机都在「设置 → 应用更新」升级**，保留原配对。
-2. 帮助方在「设置 → 视频通道」确认使用 WebRTC。默认优先加密直连，直连会向对方和探测服务暴露网络地址。如需隐藏地址，可在「WebRTC 连接方式」选择仅用中继。
+2. 帮助方在「设置 → 视频通道」确认使用 WebRTC。默认仅用加密中继，单独同意后可优先直连，直连会向对方和探测服务暴露网络地址。如需隐藏地址，可在「WebRTC 连接方式」选择仅用中继。
 3. 先用自动画质滑动列表，停下来观察小字。可在「画质与工具」选择高清、均衡或流畅。连接困难时可手动选 JPEG 兼容模式，服务器可读取该模式的画面。
 4. 在标注模式的「画质与工具 → 网络诊断」查看 RTT、编解码格式、帧率、路由候选类型、抖动缓冲、编解码耗时和限制原因。静止页面帧率低属于正常现象，网络往返时间不包含完整的操作和显示耗时。
 5. **本机名称**：在「设置 → 本机名称」填写并保存。新配对时对方会直接看到该名称；已配对且双方在线时通过 `state_sync` 同步，对方无需重新配对，本机重启或重连后也会再次同步。
@@ -94,7 +94,7 @@
 
 ### 获取安装包
 
-当前正式包为 `assist-v2.2.0-release.apk`。Gradle 生成的文件位于
+当前正式包为 `assist-v2.5.0-release.apk`。Gradle 生成的文件位于
 
 ```text
 app/build/outputs/apk/release/app-release.apk
@@ -104,9 +104,9 @@ APK 是构建产物，被 `.gitignore` 排除。克隆代码不会同时得到�
 
 ### App 内在线更新（v1.4.2 起）
 
-v1.4.1 及更早版本没有更新入口，需要先手动覆盖安装一次 v2.2.0，保留应用数据。此后两种身份都能在 **设置 → 应用更新** 检查、下载和安装新版。
+v1.4.1 及更早版本没有更新入口，需要先手动覆盖安装一次 v2.5.0，保留应用数据。此后两种身份都能在 **设置 → 应用更新** 检查、下载和安装新版。
 
-1. 打开 App 且当前没有协助时，后台检查版本；同一进程内自动检查间隔至少 6 小时。手动“检查更新”可随时使用。
+1. 同意协议后，打开 App 且当前没有协助时会自动检查版本，同一进程内至少间隔 6 小时。手动检查不受此间隔限制。撤回同意会停止更新任务。
 2. 发现更高版本后显示版本号和更新内容，点击“下载更新”才会下载 APK；支持取消、失败重试。移动网络下也会消耗流量。
 3. 下载后核对大小、SHA-256、包名、版本号和原安装签名。校验通过才显示“安装更新”。
 4. 首次安装可能需要允许本应用“安装未知应用”，随后在 Android 系统安装界面确认更新。不会静默安装、强制更新或删除原配对数据。
@@ -117,7 +117,7 @@ v1.4.1 及更早版本没有更新入口，需要先手动覆盖安装一次 v2.
 ### 从 v1.3 升级
 
 1. 先备份并升级兼容协议 1、2 的服务端，验证旧客户端基本流程。
-2. 确认新 APK 使用原签名，当前版本为 `2.2.0 / 17`。
+2. 确认新 APK 使用原签名，当前版本为 `2.5.0 / 22`。
 3. 在两台手机上分别覆盖安装，**不要先卸载 v1.3**，以免丢失配对凭据。
 4. 检查双方原配对、身份、设备名称和接收状态。
 5. 双方均升级后，再验证请求、授权、共享、结束及后台流程。
@@ -134,7 +134,9 @@ v1.4.1 及更早版本没有更新入口，需要先手动覆盖安装一次 v2.
 
 ### 第一次安装：被协助方
 
-1. 阅读简短引导，选择“请家人帮忙”。
+同意协议后会出现四页新手引导，介绍身份、配对码、共享授权和结束共享。可点「跳过引导」，也可稍后在首页或设置打开「使用帮助」并点「重看新手引导」。已完成设置的设备升级后可直接从原入口使用。
+
+1. 在身份选择页点「请家人帮忙」。
 2. 将页面上的 6 位配对码告诉可信家人；页面显示剩余有效时间。
 3. 等待帮助方输入，成功后核对帮助方设备名称。
 4. 按引导依次处理通知和悬浮窗配置。
@@ -286,7 +288,7 @@ sequenceDiagram
 flowchart LR
     C[帮助方 Android] <-->|HTTPS / WSS 配对与信令| N[Nginx TLS]
     E[被协助方 Android] <-->|HTTPS / WSS 配对与信令| N
-    C <-->|WebRTC 直连| E
+    C <-->|允许时可使用 WebRTC 直连| E
     N <--> R[aiohttp 中转]
     R <-->|认证隧道| T[隔离网络中的 coturn]
     R --> D[(SQLite 配对信息)]
@@ -340,15 +342,18 @@ Nginx 终止 TLS，aiohttp 负责鉴权、配对和转发。业务会话状态�
 
 | 核心文件 | 主要职责 |
 |---|---|
-| [session/AssistLink.kt](../app/src/main/java/com/lcw/assist/session/AssistLink.kt) | 会话唯一入口：连接、状态机、媒体与标注编排，暴露只读 StateFlow |
+| [session/AssistLink.kt](../app/src/main/java/com/lcw/assist/session/AssistLink.kt) | 协调连接、媒体和标注，向页面与服务提供只读状态 |
+| [session/FamilyDevices.kt](../app/src/main/java/com/lcw/assist/session/FamilyDevices.kt) | 配对、解除与切换设备、在线状态、权限快照以及其他家人的待命连接 |
+| [session/SessionMedia.kt](../app/src/main/java/com/lcw/assist/session/SessionMedia.kt) | WebRTC / JPEG 通道协调、画质、帧收发、恢复任务和统计 |
 | [session/SessionModels.kt](../app/src/main/java/com/lcw/assist/session/SessionModels.kt) | 会话阶段、连接状态、采集尺寸与标注事件定义 |
-| [session/SessionDeadlines.kt](../app/src/main/java/com/lcw/assist/session/SessionDeadlines.kt) | 可替换单调时钟与固定超时预算 |
+| [session/SessionLifecycle.kt](../app/src/main/java/com/lcw/assist/session/SessionLifecycle.kt) | 管理会话阶段、会话号和期限，用可替换的单调时钟校验操作 |
 | [session/FrameQualityGovernor.kt](../app/src/main/java/com/lcw/assist/session/FrameQualityGovernor.kt) | 按画面延迟自动升降画质档位 |
 | [session/AnnotationState.kt](../app/src/main/java/com/lcw/assist/session/AnnotationState.kt) | 有界笔迹快照、去重、撤销、常驻和过期 |
 | [session/Perms.kt](../app/src/main/java/com/lcw/assist/session/Perms.kt) | 被协助端权限体检快照与设置页跳转 |
 | [session/RtcSession.kt](../app/src/main/java/com/lcw/assist/session/RtcSession.kt) | 视频编解码、ICE 选路、数据通道、接收端渲染与统计 |
 | [session/RtcIdentity.kt](../app/src/main/java/com/lcw/assist/session/RtcIdentity.kt) | Android KeyStore 设备签名及对端公钥绑定 |
 | [session/VideoProfile.kt](../app/src/main/java/com/lcw/assist/session/VideoProfile.kt) | WebRTC 与 JPEG 通道共用的档位参数 |
+| [net/PinnedHttp.kt](../app/src/main/java/com/lcw/assist/net/PinnedHttp.kt) | 共用内置证书校验和 HTTP 连接池 |
 | [net/RelayTransport.kt](../app/src/main/java/com/lcw/assist/net/RelayTransport.kt) / [net/RelayClient.kt](../app/src/main/java/com/lcw/assist/net/RelayClient.kt) | 可替换传输接口、TLS、HTTP、Socket 与回调调度 |
 | [net/TurnTunnel.kt](../app/src/main/java/com/lcw/assist/net/TurnTunnel.kt) | 本机回环 TURN/TCP 与认证 WSS 隧道 |
 | [net/Proto.kt](../app/src/main/java/com/lcw/assist/net/Proto.kt) | 控制通道消息与结束原因常量 |
@@ -364,9 +369,31 @@ Nginx 终止 TLS，aiohttp 负责鉴权、配对和转发。业务会话状态�
 | [util/Diagnostics.kt](../app/src/main/java/com/lcw/assist/util/Diagnostics.kt) | 排障信息文本，设置页与日志导出共用 |
 | [update/AppUpdates.kt](../app/src/main/java/com/lcw/assist/update/AppUpdates.kt) | 应用内更新：检查、下载、校验与安装 |
 
-包按职责分层：`data` 本地持久化、`net` 网络边界、`session` 会话状态与媒体、`service` 系统服务、`update` 应用内更新、`util` 通用工具、`ui` Compose 组件与页面；应用入口（`App` 与三个 Activity）留在根包。项目没有引入多模块架构或依赖注入框架，`AssistLink` 仍是单例门面；画质调节、标注状态、超时预算、权限快照和 WebRTC 连接已拆成独立类，设备管理与连接编排仍集中在 `AssistLink` 中。
+包按职责分层：`data` 本地持久化、`net` 网络边界、`session` 会话状态与媒体、`service` 系统服务、`update` 应用内更新、`util` 通用工具、`ui` Compose 组件与页面；应用入口（`App` 与三个 Activity）留在根包。
 
 网络和服务回调统一进入主线程改变业务状态；抓屏、编码、图片解码在工作线程，日志落盘走独立线程。视频回调只保留最新帧，避免慢页面积压。
+
+### v2.4.2 职责拆分
+
+页面和 Android 服务仍通过 `AssistLink` 发起操作、订阅状态。它处理主控制连接、会话动作和消息分发，`SessionLifecycle` 继续决定阶段和期限。
+
+- `FamilyDevices` 管理设备数据和配对任务。选中设备变化时，由 `AssistLink` 按原有顺序断开并重建控制连接。旧连接的回调仍通过连接代际过滤。
+- `SessionMedia` 管理视频通道与画面状态。视频中断与恢复通过回调通知 `AssistLink`。屏幕共享和代操作的授权决策仍由原流程处理。
+
+### v2.4.1 架构复查
+
+最影响正确性的是一次协助的状态分散在几个地方。旧版在定时检查之间收到迟到的操作时，可能把已过期的请求改为已同意。测试中把时钟推进到第 60 秒，先调用同意操作再运行下一次检查，就能复现。新版在操作发生时判断期限，定时任务只负责在无人操作时收尾。
+
+| 检查位置 | v2.4.0 的问题 | v2.4.1 的处理 |
+|---|---|---|
+| 会话与倒计时 | 请求与恢复期限可能重叠，迟到的恢复会清掉超时，延迟检查还可能把恢复超时误报为请求超时 | `SessionLifecycle` 一次发布会话号、阶段、恢复状态和最早期限。显示和操作取同一份数据，重复消息不延长等待时间 |
+| 页面和授权 | 来电页的拒绝操作没有带上所显示的会话号。页面离开前台后仍可能继续收集状态 | 拒绝操作绑定会话号。首页、看屏页、设置页和更新卡片随页面可见性订阅状态。投屏授权返回时复核会话号、阶段和期限 |
+| 空闲任务 | 进程启动后每 2 秒检查一次会话，控制连接另有每秒一次的关闭检查 | 空闲时，帮助方和未连接的被协助方都停止会话定时任务。已连接的被协助方待命时每 6 秒检查，协助期间每 2 秒检查。控制连接等待关闭或取消事件，保留断线重试和网络心跳 |
+| 更新与隐私 | 更新管理器依赖外层调用者判断同意状态，更新请求与协助客户端耦合 | `App` 传入同意和空闲条件，更新管理器自己校验。撤回同意时取消请求并忽略迟到结果。协助和更新共用网络基础配置，更新不携带配对令牌 |
+
+**保留的边界**　会话需要在页面退出后继续运行。页面订阅状态，应用和服务管理连接与投屏。现有单模块可以独立测试会话规则和连接重试，暂时保留。`AssistLink` 仍同时管理家人设备、连接和媒体。今后若扩展多设备并发，应优先将家人选择和配对持久化分开测试，避免一个设备的回调改变另一个设备的会话。
+
+实现参考了 [Android 架构建议](https://developer.android.com/topic/architecture/recommendations)和 [Compose 状态收集](https://developer.android.com/develop/ui/compose/state)。另对照了 [Now in Android 的网络配置](https://github.com/android/nowinandroid/blob/main/core/network/src/main/kotlin/com/google/samples/apps/nowinandroid/core/network/di/NetworkModule.kt)、[Architecture Samples 的数据依赖](https://github.com/android/architecture-samples/blob/main/app/src/main/java/com/example/android/architecture/blueprints/todoapp/data/DefaultTaskRepository.kt)及 [RustDesk 的 Android 服务](https://github.com/rustdesk/rustdesk/blob/master/flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/MainService.kt)。
 
 <a id="protocol"></a>
 
@@ -481,7 +508,7 @@ keyPassword=replace_with_local_password
 | 单元测试报告 | `app/build/reports/tests/testDebugUnitTest/index.html` |
 | Lint 文本报告 | `app/build/reports/lint-results-debug.txt` |
 
-验证签名和安装包摘要时，在自己的 SDK Build Tools 目录使用 `apksigner verify --print-certs`，PowerShell 可用 `Get-FileHash <APK路径> -Algorithm SHA256`。本版签名摘要和正式包 SHA-256 见[发布验证](APP_UPDATES.md#v220-发布验证)；重新构建后应重新记录文件摘要。
+验证签名和安装包摘要时，在自己的 SDK Build Tools 目录使用 `apksigner verify --print-certs`，PowerShell 可用 `Get-FileHash <APK路径> -Algorithm SHA256`。本版签名摘要和正式包 SHA-256 见[发布验证](APP_UPDATES.md#v250-发布验证)；重新构建后应重新记录文件摘要。
 
 <a id="server-development"></a>
 
@@ -570,6 +597,24 @@ $adb="$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 
 不能以 `appops` 预授权投屏、伪造授权结果、关闭不可信触摸保护或系统权限检查，作为验收通过依据。
 
+### v2.5.0 验证
+
+- 37 项 JVM 测试通过。Android 14 模拟器上，正式签名包通过 61 项常规回归及 2 项公网服务器测试，Debug 包通过 8 项独立界面组件测试。首次引导、跳过、重看、大字模式、来电优先和等待期间访问帮助均有回归覆盖。
+- v2.4.2 通过应用内更新覆盖安装 v2.5.0，保留测试身份、配对、设备名和视频偏好。详见[发布验证](APP_UPDATES.md#v250-发布验证)。
+
+### v2.4.2 验证
+
+- 37 项 JVM 测试通过。正式构建 Lint 为 0 错误、3 项原有警告。
+- Android 14 模拟器常规回归通过 67 项，另经系统授权完成投屏旋转和代操作两项。正式签名包复测 12 项通过。
+- 同一模拟器内的 WebRTC 双端测试通过直连、强制中继和系统投屏，并验证画质切换及逐笔撤销。v2.4.1 通过应用内更新覆盖安装 v2.4.2，保留测试配对、设备名、身份和视频偏好。详见[发布验证](APP_UPDATES.md#v242-发布验证)。
+
+### v2.4.1 验证
+
+- 旧版有 3 项单测失败，分别涉及迟到同意、迟到恢复和重叠超时。另在 v2.4.0 正式包复现 2 项失败，分别为请求到期后仍可同意和直接调用更新管理器时缺少同意检查。后者使用测试更新源，不能据此认定旧版实际发出了未授权的公网请求。
+- 修复后，正式包对应源码和包含其他在研改动的工作区各通过相同的 37 项单测。Android 14 模拟器常规回归 67 项通过。另两项分别通过系统授权补测，覆盖投屏期间切换画质、旋转 10 次，以及当次授权后滑动并点开时钟。正式包另复测 12 项关键流程。
+- 同一模拟器内的 WebRTC 双端测试通过直连、强制中继和系统投屏，验证了画质切换和逐笔撤销。v2.4.0 经[应用内更新](APP_UPDATES.md#v241-发布验证)升级到 v2.4.1，保留测试配对和偏好。
+- 仍需[双真机验收](REAL_DEVICE_ACCEPTANCE.md)。定时任务减少可以从代码确认，未测量真实手机的续航、跨网延迟或长时间后台接收表现。
+
 ### v2.2.0 验证
 
 32 项 JVM 测试通过。API 34 模拟器上，57 项常规测试及单独运行的系统投屏、代操作测试均通过。另在平板、短横屏、320 dp 窄屏和 2 倍系统字号下各通过 15 项检查。API 24 的正式包通过 7 项界面流程。两种模式都验证了画笔、单笔撤销和最后一笔撤销后禁用，撤销箭头在 24 dp、30 dp 下均通过像素检查。
@@ -653,7 +698,7 @@ $adb="$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 2. 备份旧程序、配置、systemd 单元、证书和数据库；SQLite 使用 backup API 获取一致备份。
 3. 保留旧解释器环境，为回滚准备。
 4. 先部署兼容协议 1、2 的中转，检查 systemd、health、TLS 与旧版本流程。
-5. 两端覆盖安装 v2.2.0，验证原配对与完整新流程。
+5. 两端覆盖安装本次正式包，验证原配对与完整新流程。
 6. 继续观察连接、进程、内存和错误日志，再记录发布结果。
 
 `server/deploy.sh` 会上传并执行 `server/install_remote.sh`，会产生实际线上变更和服务重启；不要用它进行本地测试。脚本不是事务发布，执行失败需要确认已完成的步骤，不能盲目重跑。
@@ -735,11 +780,11 @@ $adb="$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 
 开发改动应围绕明确问题，小步提交；涉及状态、授权、连接、窗口或服务资源时补充对应生命周期验证。不要用整体关闭 Lint、修改权限保护、降低验收目标来制造通过结果。
 
-请核对当前提交的[非商业使用与署名许可证](../LICENSE)。二创保留「原作者：爱吃橘子」、来源、版权和修改说明。禁止利用受新许可约束的作品开展商业经营或诈骗。历史 [GPL-3.0-only](licenses/GPL-3.0-only.txt) 副本和第三方组件保留各自许可。另见[风险提示](../DISCLAIMER.md)、[隐私政策（审阅稿）](../PRIVACY.md)和[服务协议（审阅稿）](../TERMS.md)。
+请核对当前提交的[非商业使用与署名许可证](../LICENSE)。二创保留「原作者：爱吃橘子」、来源、版权和修改说明。禁止利用受新许可约束的作品开展商业经营或诈骗。历史 [GPL-3.0-only](licenses/GPL-3.0-only.txt) 副本和第三方组件保留各自许可。另见[风险提示](../DISCLAIMER.md)、[隐私政策](../PRIVACY.md)和[服务协议](../TERMS.md)。
 
 ### 隐私政策与服务协议的发布前检查
 
-目前仅提供审阅稿，应用仍按已发布版本运行。公布前请逐项核实下列事项。
+v2.4.0 已接入协议。每次更新时核查以下事项。
 
 1. 核对个人信息处理者、受托方、数据流向、云地域、备份清理和权利申请渠道。试收一封隐私申请，核实能否按承诺期限反馈。公开的 GitHub Issues 不接收用户的私人资料。告知内容参照[《网络数据安全管理条例》第 21 至 24 条](https://www.cac.gov.cn/2024-09/30/c_1729384452307680.htm)和[《App 违法违规收集使用个人信息行为认定方法》](https://www.cac.gov.cn/2019-12/27/c_1578986455686625.htm)。
 2. 分别核查日志类别、轮转、法定留存和备份恢复。Nginx 保留 14 份轮转文件不代表满足全部安全日志要求。适用[《网络安全法》第 23 条](https://www.most.gov.cn/ztzl/qmgjaqjyr/202604/t20260407_196343.html)时，按规定留存相关网络日志不少于六个月。不得以此为由保存屏幕内容、口令和认证令牌。

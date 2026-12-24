@@ -24,10 +24,10 @@ fun assistanceStatus(
     session == Session.LIVE -> if (controller) AssistanceStatus("协助进行中", "正在查看 $peer 的屏幕", StatusTone.Sharing)
         else AssistanceStatus("正在共享", "$peer 能看到你的屏幕", StatusTone.Sharing)
     connection != ConnectionState.CONNECTED -> AssistanceStatus(when (connection) {
-        ConnectionState.CONNECTING -> "正在连接服务器"
+        ConnectionState.CONNECTING -> "正在连接"
         ConnectionState.RECONNECTING -> "正在重新连接"
         else -> "本机尚未连接"
     }, "请检查本机网络", StatusTone.Attention)
-    ready -> AssistanceStatus(if (controller) "对方已准备好" else "已准备好", "", StatusTone.Ready)
+    ready -> AssistanceStatus(if (controller) "对方已准备好" else "已准备好，等家人联系", if (controller) "" else "已绑定：$peer", StatusTone.Ready)
     else -> AssistanceStatus(if (controller) "暂时无法协助" else "需要完成准备", unavailable ?: "请完成必要设置", StatusTone.Attention)
 }

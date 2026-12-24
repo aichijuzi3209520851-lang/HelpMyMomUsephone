@@ -1,0 +1,12 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="48dp" android:height="48dp" />
+            <corners android:radius="12dp" />
+            <gradient android:type="radial" android:centerX="36%" android:centerY="25%"
+                android:gradientRadius="95%" android:startColor="#FA8054" android:endColor="#C83E1A" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_stat_assist" android:gravity="fill"
+        android:top="8dp" android:bottom="8dp" android:left="8dp" android:right="8dp" />
+</layer-list>
