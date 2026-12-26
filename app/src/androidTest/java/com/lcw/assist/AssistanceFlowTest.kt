@@ -96,10 +96,37 @@ class AssistanceFlowTest {
         main { transport.receive(JSONObject().put("t",t).put("sid",id).apply { if (reason != null) put("reason",reason) }) }
     }
 
+    // Negative-path fixtures inspect normal OS permissions; they never grant or override them.
+    @Test fun helperWithoutNotificationsCannotRequestScreen() {
+        org.junit.Assume.assumeFalse(com.lcw.assist.session.Perms.snapshot(context).notif)
+        launchPaired()
+        main {
+            assertTrue(AssistLink.connected)
+            AssistLink.request()
+            assertEquals(Session.IDLE, AssistLink.session)
+            assertTrue(transport.sent.none { it.optString("t") == "req" })
+            assertFalse(CaptureService.active)
+        }
+    }
+
+    @Test fun incomingWithMissingPrerequisitesIsDeclinedWithoutCapture() {
+        val p = com.lcw.assist.session.Perms.snapshot(context)
+        org.junit.Assume.assumeTrue(!p.notif || !p.overlay)
+        launchPaired("helpee")
+        compose.waitUntil(6000) { AssistLinkService.running }
+        receive("req", 8342L)
+        main {
+            assertEquals(Session.IDLE, AssistLink.session)
+            assertTrue(transport.sent.any { it.optString("t") == "decline" && it.optLong("sid") == 8342L })
+            assertFalse(CaptureService.active)
+        }
+    }
+
     @Test fun firstRunGuideCompletesAndSurvivesRecreation() {
         scenario = ActivityScenario.launch(MainActivity::class.java)
         val next = compose.onNodeWithText("下一步")
         compose.onNodeWithText("两台手机，各选一个身份").performScrollTo().assertIsDisplayed()
+        captureUi("pstack-onboarding")
         next.performClick()
         scenario?.recreate()
         compose.onNodeWithText("用 6 位配对码连上家人").performScrollTo().assertIsDisplayed()
@@ -110,6 +137,7 @@ class AssistanceFlowTest {
         compose.onNodeWithText("开始设置").performClick()
         scenario?.recreate()
         compose.onNodeWithText("请问您现在是？").assertIsDisplayed()
+        captureUi("pstack-roles")
         main { assertTrue(AssistLink.prefs.onboarded) }
     }
 
@@ -185,11 +213,14 @@ class AssistanceFlowTest {
             AssistLink.captureStarted(Meta(100,200,100,200))
             fun frame() = AssistLink.sendFrame(byteArrayOf(1,2,3))
             fun ack(n: Int) = transport.receive(JSONObject().put("t","ptr").put("sid",34).put("rev",1).put("frameAck",n))
+            assertTrue(AssistLink.canSendFrame())
             assertTrue(frame())
             ack(1)
             repeat(3) { assertTrue(frame()) }
+            assertFalse(AssistLink.canSendFrame())
             assertFalse(frame())
             ack(4)
+            assertTrue(AssistLink.canSendFrame())
             assertTrue(frame())
         }
     }
@@ -510,6 +541,36 @@ class AssistanceFlowTest {
             transport.videoFail("broken"); assertTrue(AssistLink.recovering)
             now += 29_000; transport.videoFail("again"); now += 1000; AssistLink.pollDeadlines()
             assertEquals("recovery_timeout",AssistLink.endedReason.value)
+        }
+    }
+    @Test fun repeatedJpegPreservesReceiveAccountingAndNewViewportFrame() {
+        launchPaired(); request(); receive("accept"); receive("ready")
+        main {
+            fun meta(rev: Int, floor: Int) = transport.receive(JSONObject().put("t","meta")
+                .put("sid",AssistLink.sid).put("w",100).put("h",200)
+                .put("dw",100).put("dh",200).put("rev",rev).put("frameFloor",floor).put("frameFeedback",true))
+            fun frame(no: Int, payload: Int = 1) = ByteArray(15).apply {
+                this[3] = no.toByte(); this[12] = 0xff.toByte(); this[13] = 0xd8.toByte(); this[14] = payload.toByte()
+            }
+            meta(1, 1)
+            val first = frame(1)
+            transport.videoBytes(first)
+            assertTrue(AssistLink.frames.value === first)
+            val count = AssistLink.rxFrames.value
+            transport.videoBytes(frame(2))
+            assertTrue(AssistLink.frames.value === first)
+            assertEquals(count + 1, AssistLink.rxFrames.value)
+            assertTrue(transport.sent.any { it.optInt("frameAck") == 2 })
+            val changed = frame(3, 2)
+            transport.videoBytes(changed)
+            assertTrue(AssistLink.frames.value === changed)
+            meta(2, 4)
+            assertNull(AssistLink.frames.value)
+            transport.videoBytes(frame(3, 2))
+            assertNull(AssistLink.frames.value)
+            val newViewport = frame(4, 2)
+            transport.videoBytes(newViewport)
+            assertTrue(AssistLink.frames.value === newViewport)
         }
     }
     @Test fun recoveryDeadlineAndOfflineLocalEnd() {

@@ -33,7 +33,9 @@ internal class FramePacer {
             fps = target
             due = nowNs
         }
-        if (nowNs + 2_000_000 < due) return false
+        // 60/90/120Hz 纹理回调可能在节拍前后抖动数毫秒。留出有限容差，避免错过整次刷新。
+        val tolerance = minOf(4_500_000L, step / 6)
+        if (nowNs + tolerance < due) return false
         due += step
         return true
     }

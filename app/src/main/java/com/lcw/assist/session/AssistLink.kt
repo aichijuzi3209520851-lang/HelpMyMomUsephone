@@ -856,6 +856,9 @@ object AssistLink {
 
     fun openVideoSender(onOpen: () -> Unit) = media.openVideoSender(onOpen)
 
+    fun canSendFrame(): Boolean = media.canSendFrame()
+    fun canRefineJpeg(tier: String, bytes: Int): Boolean = media.canRefineJpeg(tier, bytes)
+
     fun sendFrame(jpeg: ByteArray, capturedAt: Long = System.currentTimeMillis()): Boolean =
         media.sendFrame(jpeg, capturedAt)
 

@@ -223,7 +223,8 @@ fun PeerHeader(name: String, online: Boolean, status: AssistanceStatus) {
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box {
                 Box(Modifier.size(if (LocalLargeMode.current) 88.dp else 76.dp)
-                    .clip(CircleShape).background(Ui.PrimaryBg), contentAlignment = Alignment.Center) {
+                    .clip(CircleShape).background(Ui.PrimaryBg)
+                    .border(2.dp, Ui.PortraitRim, CircleShape), contentAlignment = Alignment.Center) {
                     Text(name.substring(0, name.offsetByCodePoints(0, 1)), color = Ui.Primary,
                         fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 }

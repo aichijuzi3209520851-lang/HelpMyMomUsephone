@@ -40,6 +40,7 @@ import com.lcw.assist.MainActivity
 import com.lcw.assist.R
 import com.lcw.assist.net.Proto
 import com.lcw.assist.session.AssistLink
+import com.lcw.assist.session.JpegDetailPolicy
 import com.lcw.assist.session.Meta
 import com.lcw.assist.session.RtcSession
 import com.lcw.assist.session.Session
@@ -98,7 +99,10 @@ class CaptureService : Service() {
     private var curW = 0
     private var curH = 0
     private var lastOrientation = 0
-    private var lastSend = 0L
+    private var lastProcessedAt = 0L
+    private var lastSentAt = 0L
+    private var cachedNeedsSend = false
+    private var detailAttempted = false
     private var lastHash = 0
     private var drainScheduled = false
     private var framePending = false
@@ -106,15 +110,39 @@ class CaptureService : Service() {
     private var startedAt = 0L
     private val crc = CRC32()
     private val crcChunk = ByteArray(16 * 1024)
-    private val retryLatest = object : Runnable {
-        override fun run() {
-            val bytes = cachedJpeg ?: return
-            if (stopping) return
-            if (videoOpen && AssistLink.sendFrame(bytes, capturedAt)) {
+    private val retryLatest = Runnable { flushCachedIfDue() }
+
+    /** A single cache retry owns pending sends only when no fresher capture is waiting. */
+    private fun flushCachedIfDue() {
+        worker?.removeCallbacks(retryLatest)
+        if (stopping || framePending) return
+        var bytes = cachedJpeg ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (!cachedNeedsSend && now - lastSentAt < 2000L) return
+        if (videoOpen && AssistLink.canSendFrame()) {
+            // Replace an ordinary heartbeat only; moving content keeps its original encode budget.
+            if (!cachedNeedsSend && !detailAttempted && AssistLink.canRefineJpeg(tier, bytes.size)) {
+                detailAttempted = true
+                val image = bitmap
+                if (image != null) {
+                    val detail = try { compress(image, JpegDetailPolicy.QUALITY) }
+                        catch (_: OutOfMemoryError) { null }
+                        catch (_: RuntimeException) { null }
+                    if (detail != null && JpegDetailPolicy.fits(bytes.size, detail.size)) {
+                        cachedJpeg = detail
+                        bytes = detail
+                    }
+                }
+            }
+            if (AssistLink.sendFrame(bytes, capturedAt)) {
                 sent++
-                lastSend = SystemClock.elapsedRealtime()
-            } else worker?.postDelayed(this, 80)
+                lastSentAt = SystemClock.elapsedRealtime()
+                cachedNeedsSend = false
+                return
+            }
+            skipped++
         }
+        worker?.postDelayed(retryLatest, 80)
     }
     private var encMs = 0L
     private var encN = 0
@@ -365,11 +393,14 @@ class CaptureService : Service() {
                 oldReader?.close()
             }
             cachedJpeg = null
+            cachedNeedsSend = false
             lastHash = 0
-            lastSend = 0L
+            lastProcessedAt = 0L
+            lastSentAt = 0L
             drainScheduled = false
             framePending = false
             worker?.removeCallbacks(drainLatest)
+            worker?.removeCallbacks(retryLatest)
             viewport++
             curW = w
             curH = h
@@ -404,6 +435,7 @@ class CaptureService : Service() {
     private val imageListener = ImageReader.OnImageAvailableListener { ir ->
         if (!stopping && ir === reader) {
             framePending = true
+            worker?.removeCallbacks(retryLatest)
             scheduleNextFrame()
         }
     }
@@ -411,17 +443,23 @@ class CaptureService : Service() {
     private val drainLatest = Runnable {
         drainScheduled = false
         if (stopping || !framePending) return@Runnable
+        // Leave the newest capture pending until the bounded send window permits a frame.
+        // Do not fetch/copy/hash/compress an image while it cannot be sent.
+        if (!videoOpen || !AssistLink.canSendFrame()) {
+            scheduleNextFrame(minDelay = 80L)
+            return@Runnable
+        }
         framePending = false
         reader?.let { onImage(it) }
-        if (framePending) scheduleNextFrame()
+        if (framePending) scheduleNextFrame() else flushCachedIfDue()
     }
 
     /** 只保留一个取帧任务。编码期间积压的回调只标记“有新帧”，不再逐个排队编码。 */
-    private fun scheduleNextFrame() {
+    private fun scheduleNextFrame(minDelay: Long = 0L) {
         if (stopping || drainScheduled || !framePending) return
         val w = worker ?: return
         val interval = (1000L / fpsOf(tier)).coerceAtLeast(1L)
-        val wait = lastSend + interval - SystemClock.elapsedRealtime()
+        val wait = maxOf(minDelay, lastProcessedAt + interval - SystemClock.elapsedRealtime())
         drainScheduled = true
         if (wait > 0) w.postDelayed(drainLatest, wait) else w.post(drainLatest)
     }
@@ -472,7 +510,7 @@ class CaptureService : Service() {
             }
             val hash = checksum(pixels)
             if (hash == lastHash && cachedJpeg != null) {
-                lastSend = now
+                lastProcessedAt = now
                 skipped++
                 return
             }
@@ -483,25 +521,25 @@ class CaptureService : Service() {
                 bmp = createBitmap(w, h)
                 bitmap = bmp
             }
+            // If updating this reusable bitmap fails, it no longer proves what cachedJpeg contains.
+            detailAttempted = true
             bmp.copyPixelsFromBuffer(pixels)
             val jpeg = compress(bmp)
             encMs += SystemClock.elapsedRealtime() - t0
             encN++
             lastHash = hash
-            lastSend = now
+            lastProcessedAt = now
             cachedJpeg = jpeg
+            cachedNeedsSend = true
+            detailAttempted = false
             capturedAt = acquiredAt
-            worker?.removeCallbacks(retryLatest)
-            if (AssistLink.sendFrame(jpeg, acquiredAt)) sent++ else {
-                skipped++
-                worker?.postDelayed(retryLatest, 80)
-            }
         } catch (e: OutOfMemoryError) {
             AppLog.e("capture", "出帧内存不足")
             bitmap?.recycle()
             bitmap = null
             compactPixels = null
             cachedJpeg = null
+            cachedNeedsSend = false
             lastHash = 0
             main.post { if (!stopping) stopCapture(Proto.R_ERROR) }
         } catch (e: Exception) {
@@ -527,9 +565,9 @@ class CaptureService : Service() {
         return crc.value.toInt()
     }
 
-    private fun compress(bmp: Bitmap): ByteArray {
+    private fun compress(bmp: Bitmap, quality: Int = qualityOf(tier)): ByteArray {
         encodeBuffer.reset()
-        bmp.compress(Bitmap.CompressFormat.JPEG, qualityOf(tier), encodeBuffer)
+        check(bmp.compress(Bitmap.CompressFormat.JPEG, quality, encodeBuffer))
         return encodeBuffer.toByteArray()
     }
 
@@ -541,12 +579,7 @@ class CaptureService : Service() {
                 main.post { if (!stopping && AssistLink.control.value) AssistLink.sendMeta() }
             }
             reportCapture()
-            val bytes = cachedJpeg
-            val now = SystemClock.elapsedRealtime()
-            if (bytes != null && videoOpen && now - lastSend >= 2000) {
-                if (AssistLink.sendFrame(bytes, capturedAt)) sent++ else skipped++
-                lastSend = now
-            }
+            if (rtc == null) flushCachedIfDue()
             worker?.postDelayed(this, 1000)
         }
     }
@@ -735,7 +768,11 @@ class CaptureService : Service() {
         val captureWorker = worker
         captureWorker?.removeCallbacks(heartbeat)
         captureWorker?.removeCallbacks(drainLatest)
-        captureWorker?.post { releaseDisplay(); bitmap?.recycle(); bitmap = null; cachedJpeg = null; compactPixels = null }
+        captureWorker?.removeCallbacks(retryLatest)
+        captureWorker?.post {
+            releaseDisplay(); bitmap?.recycle(); bitmap = null; cachedJpeg = null; compactPixels = null
+            cachedNeedsSend = false; framePending = false; drainScheduled = false
+        }
         callback?.let { runCatching { projection?.unregisterCallback(it) } }
         callback = null
         runCatching { projection?.stop() }

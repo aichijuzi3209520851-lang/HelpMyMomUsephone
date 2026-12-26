@@ -94,7 +94,16 @@ fun OnboardingScreen(replay: Boolean, onDone: () -> Unit) {
             key(step) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("第 ${step + 1} 步，共 ${guidePages.size} 步", color = Ui.PrimaryDark, fontSize = 15.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("第 ${step + 1} 步，共 ${guidePages.size} 步", color = Ui.PrimaryDark, fontSize = 15.sp)
+                        // The text above expresses progress for screen readers; the segments are decorative.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            repeat(guidePages.size) { index ->
+                                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape)
+                                    .background(if (index <= step) Ui.Primary else Ui.Border))
+                            }
+                        }
+                    }
                     Text(page.title, color = Ui.TextPrimary, fontSize = 26.sp, lineHeight = 1.25.em,
                         fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     if (step == 0) {
@@ -176,13 +185,15 @@ private fun RoleChoice(title: String, subtitle: String, help: Boolean, onClick: 
     val short = LocalWindowInfo.current.containerDpSize.height < 450.dp
     val size = if (large && !short) 64.dp else 54.dp
     val icon = if (large) 38.dp else 32.dp
-    BoxWithConstraints(Modifier.fillMaxWidth().panel(rim = if (help) Ui.Border else Color(0xFF85C7B7)).clickable(role = Role.Button, onClick = onClick)
+    val accent = if (help) Ui.RoleHelpAccent else Ui.Primary
+    val surface = if (help) Ui.RoleHelpSurface else Ui.RoleAskSurface
+    val rim = if (help) Ui.RoleHelpRim else Ui.RoleAskRim
+    BoxWithConstraints(Modifier.fillMaxWidth().panel(tint = surface, rim = rim).clickable(role = Role.Button, onClick = onClick)
         .padding(horizontal = if (short) 12.dp else 18.dp, vertical = if (short) 6.dp else 18.dp)) {
         val stack = with(LocalDensity.current) { 22.sp.toDp() } * 5 + size + 48.dp > maxWidth
         @Composable
         fun badge() {
-            val color = if (help) Color(0xFF39577C) else Ui.Primary
-            Box(Modifier.size(size).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(size).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
                 if (help) ToolIcon(ToolKind.Pen, Color.White, Modifier.size(icon))
                 else GlyphIcon(Glyph.Phone, Color.White, Modifier.size(icon))
             }
@@ -204,7 +215,7 @@ private fun RoleChoice(title: String, subtitle: String, help: Boolean, onClick: 
                     color = Ui.TextPrimary, modifier = Modifier.weight(1f))
                 else {
                     Spacer(Modifier.weight(1f))
-                    GlyphIcon(Glyph.Chevron, Ui.Primary, Modifier.size(24.dp))
+                    GlyphIcon(Glyph.Chevron, accent, Modifier.size(24.dp))
                 }
             }
             if (titleFits) Text(subtitle, fontSize = 15.sp, color = Ui.TextSecondary)
@@ -212,7 +223,7 @@ private fun RoleChoice(title: String, subtitle: String, help: Boolean, onClick: 
         } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             badge()
             label(Modifier.weight(1f))
-            GlyphIcon(Glyph.Chevron, Ui.Primary, Modifier.size(if (large) 26.dp else 20.dp))
+            GlyphIcon(Glyph.Chevron, accent, Modifier.size(if (large) 26.dp else 20.dp))
         }
     }
 }

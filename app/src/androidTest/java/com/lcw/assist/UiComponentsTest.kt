@@ -25,6 +25,11 @@ import com.lcw.assist.ui.ExpandableSection
 import com.lcw.assist.ui.Glyph
 import com.lcw.assist.ui.GlyphButton
 import com.lcw.assist.ui.NoticeBar
+import com.lcw.assist.ui.OnboardingScreen
+import com.lcw.assist.ui.RoleScreen
+import com.lcw.assist.ui.PeerHeader
+import com.lcw.assist.ui.AssistanceStatus
+import com.lcw.assist.ui.StatusTone
 import com.lcw.assist.ui.PriorityToolbar
 import com.lcw.assist.ui.ReceiveControl
 import com.lcw.assist.ui.ToolIcon
@@ -50,6 +55,70 @@ class UiComponentsTest {
             assertTrue(large.fontScale >= 1.32f)
             if (scale >= 2f) assertSame(device, large)
         }
+    }
+
+    @Test fun onboardingProgressKeepsReadableTextAndActionsInLargeMode() {
+        var large by mutableStateOf(false)
+        var done = false
+        compose.setContent {
+            val system = LocalDensity.current
+            AssistTheme {
+                CompositionLocalProvider(
+                    LocalDensity provides displayDensity(system, large),
+                    LocalLargeMode provides large,
+                ) { OnboardingScreen(replay = false) { done = true } }
+            }
+        }
+        compose.onAllNodesWithText("第 1 步，共 4 步").assertCountEquals(1)
+        compose.onNodeWithText("第 1 步，共 4 步").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("下一步").assertHeightIsAtLeast(58.dp).performClick()
+        compose.runOnIdle { large = true }
+        for (step in 2..3) {
+            val label = "第 $step 步，共 4 步"
+            compose.onAllNodesWithText(label).assertCountEquals(1)
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("下一步").assertHeightIsAtLeast(68.dp).performClick()
+        }
+        compose.onNodeWithText("第 4 步，共 4 步").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("开始设置").assertHeightIsAtLeast(68.dp).performClick()
+        compose.runOnIdle { assertTrue(done) }
+    }
+
+    @Test fun bothRoleCardsRemainUsableWithDoubleSizedText() {
+        var selected = ""
+        compose.setContent {
+            val system = LocalDensity.current
+            AssistTheme {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val ratio = minOf(1f, maxWidth / 320.dp)
+                    val device = Density(system.density * ratio, 2f)
+                    CompositionLocalProvider(LocalDensity provides device, LocalLargeMode provides true) {
+                        Box(Modifier.width(320.dp)) { RoleScreen({ selected = it }, {}, {}) }
+                    }
+                }
+            }
+        }
+        for ((title, expected) in listOf("请家人帮忙" to "helpee", "帮助家人" to "controller")) {
+            val node = compose.onNodeWithText(title).performScrollTo().assertIsDisplayed().assertHasClickAction()
+            node.assertHeightIsAtLeast(64.dp).performClick()
+            compose.runOnIdle { assertEquals(expected, selected) }
+        }
+    }
+
+    @Test fun portraitKeepsIdentityAndOnlineStatusDistinctFromReadiness() {
+        var online by mutableStateOf(false)
+        var status by mutableStateOf(AssistanceStatus("暂时无法协助", "对方离线", StatusTone.Attention))
+        compose.setContent { AssistTheme { PeerHeader("家人小林", online, status) } }
+        compose.onNodeWithText("家人小林").assertIsDisplayed()
+        compose.onNodeWithContentDescription("离线").assertIsDisplayed()
+        compose.onNodeWithText("暂时无法协助").assertIsDisplayed()
+        compose.runOnIdle {
+            online = true
+            status = AssistanceStatus("对方已准备好", "", StatusTone.Ready)
+        }
+        compose.onNodeWithContentDescription("在线").assertIsDisplayed()
+        compose.onNodeWithText("对方已准备好").assertIsDisplayed()
+        compose.onNodeWithText("家人小林").assertIsDisplayed()
     }
 
     @Test fun narrowReceiveLabelKeepsFullTextAndOneSwitch() {

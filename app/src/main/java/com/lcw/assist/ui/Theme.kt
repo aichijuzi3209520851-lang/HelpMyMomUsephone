@@ -81,6 +81,14 @@ object Ui {
     val TextSecondary = Color(0xFF4B5563)
     val TextTertiary = Color(0xFF4B5563)
 
+    // Quiet decorative accents for the first-run roles and the family portrait.
+    val RoleAskSurface = Color(0xFFF1FAF6)
+    val RoleAskRim = Color(0xFF85C7B7)
+    val RoleHelpSurface = Color(0xFFF2F6FC)
+    val RoleHelpRim = Color(0xFFA4BEDC)
+    val RoleHelpAccent = Color(0xFF39577C)
+    val PortraitRim = Color(0xFFE4BDA7)
+
     val LiveBg = Color(0xFF081727)
     val Dock = Color(0xFF122639)
     val DockChip = Color(0xFF263F55)

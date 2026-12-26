@@ -49,6 +49,10 @@
 - **自动画质**　根据网络和解码状况调整。高清档目标为长边最高 1920 像素、30 帧/秒，实际表现取决于设备和网络。[视频实现](docs/GUIDE.md#protocol)
 - **本版验证**　37 项 JVM 测试通过。Android 14 模拟器完成正式包复测和应用内覆盖升级。双真机跨网表现和长辈独立操作仍待实测。[发布记录](docs/APP_UPDATES.md#v250-发布验证) · [真机验收表](docs/REAL_DEVICE_ACCEPTANCE.md)
 
+## 本分支的画面优化（尚未发布 OTA）
+
+[画面 A/B 对照、界面实屏与未测项](docs/VIDEO_PERFORMANCE_CANDIDATE.md) · [下一轮可直接复制的 pstack 优化提示词](docs/PSTACK_VIDEO_PROMPT.md)。上文的版本号与验证数据描述已发布正式版，不代表本分支已在家庭设备上实测。
+
 ## 开发与部署
 
 客户端使用 Kotlin 和 Jetpack Compose，服务端使用 Python、aiohttp 和 SQLite。准备好 JDK 25、Android SDK 37 和项目自带的 Gradle Wrapper。在仓库根目录构建调试包并运行单元测试。

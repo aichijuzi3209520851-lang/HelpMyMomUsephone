@@ -84,6 +84,12 @@ internal class RtcSession(
     @Volatile private var profile = videoProfile("mid")
     private val capture = source?.capturerObserver
     private val pacer = FramePacer()
+    // 仅限制实际送入编码器的帧率，不改帮助方选择的画质、分辨率或协议。
+    private val encoderLock = Any()
+    private val encoderPacing = EncoderPacingGovernor(profile.fps)
+    @Volatile private var encodingEpoch = 0L
+    @Volatile private var effectiveFps = profile.fps
+    private var previousEncoding: EncodingTotals? = null
     private var lastTextureNs = Long.MIN_VALUE
     private val settle = Runnable { if (!closed) helper?.forceFrame() }
 
@@ -100,7 +106,7 @@ internal class RtcSession(
         }
         val target = profile
         val now = System.nanoTime()
-        if (!pacer.accept(now, target.fps)) return@VideoSink
+        if (!pacer.accept(now, minOf(target.fps, effectiveFps))) return@VideoSink
         val buffer = frame.buffer
         val (w, h) = videoSize(buffer.width, buffer.height, target.longEdge)
         // cropAndScale 在纹理上变换采样坐标，避免读回 CPU。只释放本次持有的引用。
@@ -198,9 +204,19 @@ internal class RtcSession(
 
     @Synchronized fun resize(w: Int, h: Int, tier: String) {
         if (closed) return
-        profile = videoProfile(tier)
+        val requested = videoProfile(tier)
         val initial = captureSize == null
         val changed = captureSize != (w to h)
+        synchronized(encoderLock) {
+            if (profile != requested || changed) {
+                // 档位或尺寸变化后，跨两个配置的累计统计不能用来判断负载。
+                encodingEpoch++
+                previousEncoding = null
+                encoderPacing.reset(requested.fps)
+                effectiveFps = requested.fps
+            }
+            profile = requested
+        }
         if (changed) {
             captureSize = w to h
             helper?.setTextureSize(w, h)
@@ -226,7 +242,18 @@ internal class RtcSession(
 
     private var previous: PlaybackTotals? = null
 
+    private fun observeEncoding(epoch: Long, totals: EncodingTotals?, limit: String?): EncodingWindow? =
+        synchronized(encoderLock) {
+            if (closed || !sharing || epoch != encodingEpoch) return@synchronized null
+            val recent = totals?.since(previousEncoding, limit)
+            previousEncoding = totals
+            effectiveFps = encoderPacing.observe(recent)
+            recent
+        }
+
     fun stats(result: (String) -> Unit, metrics: (RtcMetrics) -> Unit = {}) {
+        if (closed) return
+        val epoch = encodingEpoch
         pc.getStats { report ->
             val all = report.statsMap
             val transport = all.values.firstOrNull { it.type == "transport" }?.members
@@ -261,8 +288,18 @@ internal class RtcSession(
             previous = totals
             val jitterMs = window?.bufferMs ?: perFrame(inbound, "jitterBufferDelay", "jitterBufferEmittedCount")
             val decodeMs = window?.decodeMs ?: perFrame(inbound, "totalDecodeTime", "framesDecoded")
-            val encodeMs = perFrame(outbound, "totalEncodeTime", "framesEncoded")
             val limit = outbound?.get("qualityLimitationReason")?.toString()?.takeIf { it != "none" }
+            val encoding = outbound?.let {
+                EncodingTotals(
+                    stream = it["ssrc"]?.toString() ?: return@let null,
+                    frames = (it["framesEncoded"] as? Number)?.toLong() ?: return@let null,
+                    encodeSeconds = (it["totalEncodeTime"] as? Number)?.toDouble() ?: return@let null,
+                    atMs = SystemClock.elapsedRealtime(),
+                )
+            }
+            val encodingWindow = observeEncoding(epoch, encoding, limit)
+            val encodeMs = encodingWindow?.encodeMs?.toInt()
+                ?: perFrame(outbound, "totalEncodeTime", "framesEncoded")
             val route = listOfNotNull(candidateType("localCandidateId"), candidateType("remoteCandidateId"))
             val lines = mutableListOf<String>()
             lines += "视频往返 ${rtt ?: "—"} ms"
@@ -283,6 +320,9 @@ internal class RtcSession(
             if (inDropped > 0) metrics += "丢帧 $inDropped"
             if (nack > 0) metrics += "NACK $nack"
             limit?.let { metrics += "限制 $it" }
+            if (sharing && effectiveFps < profile.fps) {
+                metrics += "编码压力限帧 ${effectiveFps}/${profile.fps}"
+            }
             if (metrics.isNotEmpty()) lines += metrics.joinToString(" · ")
             val text = lines.joinToString("\n")
             post {

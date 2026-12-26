@@ -89,7 +89,7 @@ internal class SessionMedia(
     private val frameCounter = AtomicLong(1)
     private var frameFeedback = false
     @Volatile private var acknowledged = 0L
-    private var lastVideoSend = 0L
+    @Volatile private var lastVideoSend = 0L
     private val sentAt = java.util.concurrent.atomic.AtomicLongArray(256)
     @Volatile private var ackRttEma = 0L
     private var lastMeta: Meta? = null
@@ -292,11 +292,12 @@ internal class SessionMedia(
         val age = (System.currentTimeMillis() + clockOffset - ts).coerceAtLeast(0L)
         _frameFreshness.value = age
         _rxFrames.value = _rxFrames.value + 1
+        val firstAfterRecovery = recovering || lastFrameAt == 0L
         lastFrameAt = SystemClock.elapsedRealtime()
         onRecovered()
         if (session != Session.LIVE) return
         // 整帧直接交给解码方（它用 FRAME_HEADER 偏移取 JPEG），主线程不再多拷一份。
-        _frames.value = b
+        if (firstAfterRecovery || !sameJpegCapture(_frames.value, b)) _frames.value = b
         if (frameFeedback) sendS(Proto.obj(Proto.PTR).put("frameAck", no).put("age", age.coerceAtMost(10_000L)))
         if (ts != lastCaptureTs) { lastCaptureTs = ts; _frameAge.value = age; governor.observe(age) }
     }
@@ -314,21 +315,26 @@ internal class SessionMedia(
         )
     }
 
+    /** 无副作用的发送资格检查：昂贵的 JPEG 编码前使用，真正发送仍会复查。 */
+    fun canSendFrame(): Boolean {
+        val ws = video ?: return false
+        return canSendFrame(ws, SystemClock.elapsedRealtime())
+    }
+
+    fun canRefineJpeg(tier: String, bytes: Int): Boolean =
+        canSendFrame() && acknowledged > 0 &&
+            JpegDetailPolicy.eligible(tier, bytes, ackRttEma, frameCounter.get() - 1 - acknowledged)
+
+    private fun canSendFrame(ws: WebSocket, now: Long): Boolean =
+        jpegSendAllowed(videoLive, ws.queueSize(), acknowledged, frameCounter.get(),
+            ackRttEma, now, lastVideoSend)
+
     /** 发送一帧；只允许一帧排队，避免弱网累积旧画面。 */
     fun sendFrame(jpeg: ByteArray, capturedAt: Long = System.currentTimeMillis()): Boolean {
         val ws = video ?: return false
         val now = SystemClock.elapsedRealtime()
         // 对端已支持收帧确认时，限制在途帧。确认丢失时定时探测，旧版无需确认。
-        val ack = acknowledged
-        // 网络变慢时缩小在途窗口，减少 TCP 内已排队但已经过时的帧；确认丢失仍按 400ms 探测。
-        val unacked = frameCounter.get() - 1 - ack
-        val window = when {
-            ackRttEma > 1200 -> 1
-            ackRttEma > 500 -> 2
-            else -> 3
-        }
-        if (!videoLive || ws.queueSize() > 0L ||
-            (ack > 0 && unacked >= window && now - lastVideoSend < 400)) {
+        if (!canSendFrame(ws, now)) {
             _droppedFrames.value++
             return false
         }
